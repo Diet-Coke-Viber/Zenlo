@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Zenlo",
+  "version": "0.1.0",
+  "identifier": "dev.zenlo.desktop",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1421",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "ZENLO",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 980,
+        "minHeight": 620,
+        "resizable": true,
+        "center": true,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data: blob: asset: http://asset.localhost https://asset.localhost; style-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' data: blob: asset: http://asset.localhost https://asset.localhost",
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPDATA/projects/**"]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "resources": {
+      "../build/engine/zenlo-engine.exe": "zenlo-engine.exe"
+    },
+    "category": "DeveloperTool",
+    "shortDescription": "ZENLO — a calm, local-first memory for your software project.",
+    "longDescription": "ZENLO — a calm, local-first memory for your software project. Scan any folder to build its map and memory, offline, from one place. Portable exe: no installer, nothing to set up.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

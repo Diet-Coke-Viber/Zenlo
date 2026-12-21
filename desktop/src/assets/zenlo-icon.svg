@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="170 50 340 340" role="img" aria-label="Zenlo app icon">
+  <title>Zenlo app icon</title>
+  <defs><clipPath id="zc"><rect x="170" y="50" width="340" height="340" rx="76"/></clipPath></defs>
+  <rect x="170" y="50" width="340" height="340" rx="76" fill="#1E1B4B"/>
+  <g clip-path="url(#zc)" fill="none" stroke="#3730A3" stroke-width="2.5" stroke-linecap="round">
+    <path d="M160 130 C250 100 300 160 380 120 S480 90 520 110"/>
+    <path d="M160 180 C240 150 310 210 390 170 S480 140 520 160"/>
+    <path d="M160 310 C240 280 310 340 390 310 S480 280 520 300"/>
+    <path d="M160 360 C240 330 310 390 390 360 S480 330 520 350"/>
+  </g>
+  <g stroke="#6366F1" stroke-width="2" fill="none" stroke-linecap="round">
+    <line x1="236" y1="212" x2="200" y2="194"/><line x1="246" y1="262" x2="212" y2="284"/>
+    <line x1="444" y1="212" x2="480" y2="194"/><line x1="434" y1="262" x2="468" y2="284"/>
+    <line x1="298" y1="142" x2="282" y2="108"/><line x1="382" y1="142" x2="398" y2="108"/>
+    <line x1="340" y1="300" x2="340" y2="336"/>
+  </g>
+  <g fill="#818CF8">
+    <circle cx="200" cy="194" r="6"/><circle cx="212" cy="284" r="6"/>
+    <circle cx="480" cy="194" r="6"/><circle cx="468" cy="284" r="6"/>
+    <circle cx="282" cy="108" r="6"/><circle cx="398" cy="108" r="6"/><circle cx="340" cy="336" r="6"/>
+  </g>
+  <path d="M340 300 Q318 316 292 298 Q256 292 246 262 Q220 240 236 212 Q224 180 252 164 Q262 136 298 142 Q322 124 340 146 Q358 124 382 142 Q418 136 428 164 Q456 180 444 212 Q460 240 434 262 Q424 292 388 298 Q362 316 340 300 Z" fill="#2DD4BF"/>
+  <g fill="none" stroke="#99F6E4" stroke-width="2.5" stroke-linecap="round" opacity="0.7">
+    <path d="M262 190 Q280 174 300 186"/><path d="M256 240 Q276 228 296 244"/>
+    <path d="M418 190 Q400 174 380 186"/><path d="M424 240 Q404 228 384 244"/>
+  </g>
+  <line x1="340" y1="150" x2="340" y2="296" stroke="#0F766E" stroke-width="2" stroke-dasharray="3 6" stroke-linecap="round"/>
+  <polyline points="292,190 388,190 292,254 388,254" fill="none" stroke="#1E1B4B" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#FDE68A" stroke="#1E1B4B" stroke-width="4">
+    <circle cx="292" cy="190" r="11"/><circle cx="388" cy="190" r="11"/>
+    <circle cx="292" cy="254" r="11"/><circle cx="388" cy="254" r="11"/>
+  </g>
+</svg>

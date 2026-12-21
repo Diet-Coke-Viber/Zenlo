@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+@theme {
+  --color-app: #010406;
+  --color-panel: #040b10;
+  --color-panel2: #06121a;
+  --color-panel3: #0a1a26;
+  --color-line: rgb(53 224 255 / 0.16);
+  --color-accent: #22d8f5;
+  --color-accent2: #ff7b1c;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: var(--color-app);
+  /* HUD blueprint grid + faint central glow */
+  background-image:
+    radial-gradient(ellipse 90% 70% at 50% 38%, rgb(34 216 245 / 0.07), transparent 65%),
+    linear-gradient(rgb(53 224 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(53 224 255 / 0.045) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px;
+  color: #dff6ff;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* subtle scanline overlay across the whole shell */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgb(120 230 255 / 0.016) 0,
+    rgb(120 230 255 / 0.016) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+::selection {
+  background: rgb(34 216 245 / 0.35);
+}
+
+/* HUD angular clipped panel (cut corners, glowing edge) */
+.hud-clip {
+  clip-path: polygon(
+    12px 0,
+    100% 0,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    0 100%,
+    0 12px
+  );
+}
+
+.hud-clip-sm {
+  clip-path: polygon(
+    8px 0,
+    100% 0,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    0 100%,
+    0 8px
+  );
+}
+
+/* HUD parallelogram button */
+.hud-btn {
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
+.hud-glow {
+  box-shadow:
+    0 0 0 1px rgb(53 224 255 / 0.22),
+    0 0 18px rgb(34 216 245 / 0.16);
+}
+
+/* uppercase technical micro-labels */
+.hud-label {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+
+/* Slim, subtle scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(53 224 255 / 0.28) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgb(53 224 255 / 0.24);
+  border-radius: 2px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
