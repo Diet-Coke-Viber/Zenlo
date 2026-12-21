@@ -11,6 +11,24 @@ which roads lead to a file, and what will be affected if you dig up one road.
 - Runs on **Windows** as a desktop app, and as a command-line tool.
 - Keeps its data in each project's own `.zenlo/` folder (never uploaded anywhere).
 
+## Screenshots
+
+**The map** - every file, class, function, import and call, offline:
+
+![ZENLO project map](screenshots/1-zenlo-map.png)
+
+**Another project** - the same engine on a different codebase:
+
+![Zendex project map](screenshots/2-zendex-map.png)
+
+**Focus on one function** - its callers, tests and provenance in the details panel:
+
+![One function focused with its details](screenshots/3-zenlo-focus.png)
+
+**Memory linked to code** - approved notes appear as diamonds next to what they describe:
+
+![Memory records linked to code](screenshots/4-memory-links.png)
+
 ---
 
 ## Two ways to start
