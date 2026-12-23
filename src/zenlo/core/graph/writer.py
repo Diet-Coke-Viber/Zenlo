@@ -664,7 +664,20 @@ class GraphWriter:
                     continue
                 file_id = file_ids[scanned.relative_path]
                 entity_extractor, entity_version = _extractor_for(scanned.relative_path)
+                # The schema allows one entity per file + qualified name + kind.
+                # A parser that emits the same key twice must not fail the whole
+                # scan: the first wins, later ones reuse it (relations still map).
+                entity_key_ids: dict[tuple[str, str], tuple[int, int]] = {}
                 for index, entity in enumerate(parsed.entities):
+                    duplicate = entity_key_ids.get((entity.qualified_name, entity.kind))
+                    if duplicate is not None:
+                        entity_ids[(scanned.relative_path, index)] = duplicate[0]
+                        entity_node_ids[(scanned.relative_path, index)] = duplicate[1]
+                        warnings.append(
+                            f"duplicate entity skipped: {entity.kind} "
+                            f"{entity.qualified_name} in {scanned.relative_path}"
+                        )
+                        continue
                     parent_id = (
                         entity_ids.get((scanned.relative_path, entity.parent_index))
                         if entity.parent_index is not None
@@ -738,6 +751,7 @@ class GraphWriter:
                     else:
                         search_docs_skipped += 1
                     entity_node_ids[(scanned.relative_path, index)] = node_id
+                    entity_key_ids[(entity.qualified_name, entity.kind)] = (entity_id, node_id)
                     if entity.parent_index is None:
                         # A later top-level redefinition wins at runtime; use it
                         # for import-symbol resolution.

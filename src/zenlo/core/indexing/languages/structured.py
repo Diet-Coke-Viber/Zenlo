@@ -152,6 +152,7 @@ class StructuredExtractor:
 def _markdown_headings(text: str) -> list[ParsedEntity]:
     out: list[ParsedEntity] = []
     stack: dict[int, str] = {}
+    seen: dict[str, int] = {}
     for number, line in enumerate(text.splitlines(), 1):
         if not line.startswith("#"):
             continue
@@ -164,6 +165,12 @@ def _markdown_headings(text: str) -> list[ParsedEntity]:
                 stack.pop(level)
         parent = stack.get(max(stack)) if stack else None
         qualified = f"{stack.get(max(stack))}::{title}" if parent else title
+        # Repeated sibling headings must stay distinct entities (the schema
+        # allows one node per file + qualified name + kind).
+        count = seen.get(qualified, 0) + 1
+        seen[qualified] = count
+        if count > 1:
+            qualified = f"{qualified}#{count}"
         stack[hashes] = title
         out.append(ParsedEntity("heading", title[:120], qualified, None, _span(number), False))
         if len(out) >= MAX_HEADINGS:
