@@ -26,6 +26,7 @@ dependencies = [
     "tree-sitter-go>=0.25,<0.26",
     "tree-sitter-java>=0.23,<0.24",
     "tree-sitter-rust>=0.24,<0.25",
+    "PyYAML>=6,<7",
 ]
 
 [project.optional-dependencies]

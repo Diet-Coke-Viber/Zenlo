@@ -72,7 +72,9 @@ class ChangeSet:
 # 2: cross-file call hints (import_index, call_name, via_attribute).
 # 3: bridge command registrations (ParsedFile.commands).
 # 4: parameter counts on entities (arity, required_arity).
-SNAPSHOT_FORMAT = 4
+# 5: structured files report truncation in parse_status/parse_error (P10/P11),
+#    so old silent snapshots must be re-parsed instead of reused.
+SNAPSHOT_FORMAT = 5
 
 
 class StaleSnapshotError(ValueError):

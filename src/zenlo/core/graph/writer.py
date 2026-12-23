@@ -607,6 +607,7 @@ class GraphWriter:
                 return None
 
             # ---------------------------------------------------------- files
+            search_docs_skipped = 0
             for scanned in active_files:
                 language = language_for_path(scanned.relative_path) or "python"
                 cursor = self.connection.execute(
@@ -636,6 +637,8 @@ class GraphWriter:
                             f"{scanned.relative_path} {language}",
                         ),
                     )
+                else:
+                    search_docs_skipped += 1
                 file_node_ids[scanned.relative_path] = insert_node(
                     public_id=file_public_id(scanned.relative_path),
                     kind="file",
@@ -730,6 +733,8 @@ class GraphWriter:
                                 f"{entity.qualified_name} {scanned.relative_path} {entity.kind}",
                             ),
                         )
+                    else:
+                        search_docs_skipped += 1
                     entity_node_ids[(scanned.relative_path, index)] = node_id
                     if entity.parent_index is None:
                         # A later top-level redefinition wins at runtime; use it
@@ -781,10 +786,12 @@ class GraphWriter:
                     )
 
             # ------------------------------------------------------ relations
+            relation_totals: dict[str, int] = {}
             for scanned in active_files:
                 parsed = scanned.parsed
                 if parsed is None or not parsed.relations:
                     continue
+                relation_totals[scanned.relative_path] = len(parsed.relations)
                 file_id = file_ids[scanned.relative_path]
                 source_node = file_node_ids[scanned.relative_path]
                 name_nodes: dict[str, tuple[int, int]] = {}
@@ -922,6 +929,38 @@ class GraphWriter:
                         verification="unverified",
                         confidence=(0.95 if cross_file else 0.8) if inferred else CONFIDENCE,
                     )
+
+            # --------------------------------------------------- partial data
+            # Anything the writer had to cut or skip is said out loud in the
+            # scan warnings instead of disappearing silently.
+            partial_files = [
+                f"{scanned.relative_path}: {scanned.parse_error or scanned.parse_status}"
+                for scanned in active_files
+                if scanned.parse_status != "ok"
+            ]
+            if partial_files:
+                warnings.append(
+                    f"{len(partial_files)} file(s) parsed partially or with warnings: "
+                    + "; ".join(partial_files[:8])
+                    + (f"; and {len(partial_files) - 8} more" if len(partial_files) > 8 else "")
+                )
+            cut_relations = [
+                f"{path} ({total} relations, {RELATION_LIMIT} kept)"
+                for path, total in sorted(relation_totals.items())
+                if total > RELATION_LIMIT
+            ]
+            if cut_relations:
+                warnings.append(
+                    f"{len(cut_relations)} file(s) had relations truncated at "
+                    f"RELATION_LIMIT={RELATION_LIMIT}: "
+                    + ", ".join(cut_relations[:8])
+                    + (f"; and {len(cut_relations) - 8} more" if len(cut_relations) > 8 else "")
+                )
+            if search_docs_skipped:
+                warnings.append(
+                    f"search index truncated at SEARCH_DOCS_LIMIT={SEARCH_DOCS_LIMIT}: "
+                    f"{search_docs_skipped} entry(ies) not indexed (search misses them)"
+                )
 
             # -------------------------------------------------------- imports
             for scanned in active_files:

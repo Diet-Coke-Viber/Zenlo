@@ -35,6 +35,7 @@ class ProjectInfoExtractor:
         entities: list[ParsedEntity] = []
         relations: list[ParsedRelation] = []
         imports: list[ParsedImport] = []
+        hits: set[str] = set()
         try:
             if self.language == "ini":
                 parser = configparser.ConfigParser()
@@ -64,15 +65,22 @@ class ProjectInfoExtractor:
                     entities.append(ParsedEntity("key", tag, unique, None, _span(1)))
                     for child in reversed(list(element)):
                         stack.append((child, unique))
+                if stack:
+                    hits.add(f"more than {MAX_PROJECT_INFO_NODES} entries")
             elif self.language == "env-example":
                 for number, line in enumerate(text.splitlines(), 1):
                     match = re.match(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*=", line)
                     if match:
+                        if len(entities) >= MAX_PROJECT_INFO_NODES:
+                            hits.add(f"more than {MAX_PROJECT_INFO_NODES} entries")
+                            break
                         entities.append(
                             ParsedEntity("key", match.group(1), match.group(1), None, _span(number))
                         )
             elif self.language.startswith("dependencies-"):
                 deps = _dependencies(self.language, text)
+                if len(deps) > MAX_PROJECT_INFO_NODES:
+                    hits.add(f"more than {MAX_PROJECT_INFO_NODES} entries")
                 for name, line in deps[:MAX_PROJECT_INFO_NODES]:
                     entities.append(ParsedEntity("dependency", name, name, None, _span(line)))
                     relations.append(ParsedRelation("declares_dependency", -1, name, _span(line)))
@@ -89,8 +97,8 @@ class ProjectInfoExtractor:
             module_name=None,
             entities=tuple(entities[:MAX_PROJECT_INFO_NODES]),
             imports=tuple(imports),
-            parse_status="ok",
-            parse_error=None,
+            parse_status="warning" if hits else "ok",
+            parse_error="partial: " + "; ".join(sorted(hits)) if hits else None,
             relations=tuple(relations[:MAX_PROJECT_INFO_NODES]),
         )
 

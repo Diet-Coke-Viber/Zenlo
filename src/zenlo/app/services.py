@@ -1936,6 +1936,24 @@ def project_doctor(context: ProjectContext) -> dict[str, Any]:
     except Exception as exc:
         add("imports", "error", str(exc))
     try:
+        partial = context.database.query(
+            "SELECT path, parse_status, parse_error FROM files "
+            "WHERE parse_status != 'ok' ORDER BY path LIMIT 20"
+        )
+        count = context.database.query(
+            "SELECT COUNT(*) AS n FROM files WHERE parse_status != 'ok'"
+        )[0]["n"]
+        if partial:
+            detail = ", ".join(
+                f"{row['path']} ({row['parse_error'] or row['parse_status']})" for row in partial
+            )
+            more = f"; and {int(count) - len(partial)} more" if int(count) > len(partial) else ""
+            add("partial-files", "warning", detail + more)
+        else:
+            add("partial-files", "ok", "every file parsed completely")
+    except Exception as exc:
+        add("partial-files", "error", str(exc))
+    try:
         stats = context.reader.stats()
         add("graph", "ok", f"{stats.get('files', 0)} files, {stats.get('nodes', 0)} nodes")
     except Exception as exc:
