@@ -1503,13 +1503,24 @@ def _command_query(args: argparse.Namespace) -> int:
                     f"{facts['dependent_files']} dependent file(s), "
                     f"{facts['detected_test_files']} detected test file(s)"
                 )
-                print(f"  callers: {len(result['callers'])}")
-                for caller in result["callers"][:10]:
-                    print(
-                        f"    {caller['id']}  {caller['file']}:{caller['line']}  "
-                        f"hop {caller['hop']}  link {caller.get('link')}"
-                    )
+                if result["callers"]:
+                    print(f"  callers: {len(result['callers'])}")
+                    for caller in result["callers"][:10]:
+                        print(
+                            f"    {caller['id']}  {caller['file']}:{caller['line']}  "
+                            f"hop {caller['hop']}  link {caller.get('link')}"
+                        )
+                else:
+                    print("  callers: no dependents found in the map")
                 print(f"  tests: {', '.join(result['tests']['files']) or '-'}")
+                spots = result["blind_spots"]
+                print(
+                    "  blind spots: "
+                    f"map {'may be stale' if spots['map_stale'] else 'current'}; "
+                    f"{len(spots['incomplete_files'])} incomplete file(s); "
+                    f"{spots['unresolved_imports']} unresolved import(s); "
+                    f"not analyzed: {', '.join(spots['never_analyzed'])}"
+                )
                 for step in result["order"]:
                     print(f"  step: {step}")
             return 0

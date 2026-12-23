@@ -962,8 +962,36 @@ def _looks_like_test(path: str | None) -> bool:
     return _TEST_NAME.search(parts[-1]) is not None
 
 
+def blind_spots(context: ProjectContext) -> dict[str, Any]:
+    """What this map cannot see, said plainly with every answer.
+
+    A short list of known limits (never "safe"): a stale map, files that did not
+    parse completely, imports that did not resolve inside the project, and the
+    classes of code ZENLO does not analyze at all.
+    """
+    fresh = project_freshness(context)
+    rows = context.database.query(
+        "SELECT path, parse_status FROM files WHERE parse_status != 'ok' ORDER BY path LIMIT 20"
+    )
+    return {
+        "map_stale": fresh["stale"],
+        "incomplete_files": [str(r["path"]) for r in rows],
+        "unresolved_imports": len(context.reader.unresolved_imports(limit=500)),
+        "never_analyzed": [
+            "dynamic imports and reflection",
+            "runtime wiring by frameworks",
+            "unsupported file types",
+        ],
+    }
+
+
 def query_impact(
-    context: ProjectContext, public_id: str, *, depth: int = 2, limit: int = 100
+    context: ProjectContext,
+    public_id: str,
+    *,
+    depth: int = 2,
+    limit: int = 100,
+    with_blind_spots: bool = True,
 ) -> dict[str, Any]:
     """What could break if one node changes: transitive dependents + tests + memory.
 
@@ -1042,7 +1070,7 @@ def query_impact(
             if key not in seen_memory:
                 seen_memory.add(key)
                 memory.append(item)
-    return {
+    result: dict[str, Any] = {
         "node": _node_brief(start),
         "affected": rows,
         "callers": callers,
@@ -1051,6 +1079,9 @@ def query_impact(
         "memory": memory[:10],
         "truncated": truncated,
     }
+    if with_blind_spots:
+        result["blind_spots"] = blind_spots(context)
+    return result
 
 
 def project_freshness(context: ProjectContext) -> dict[str, Any]:
@@ -1607,7 +1638,10 @@ def plan_edit(
 ) -> dict[str, Any]:
     """Everything to check before changing one symbol, in one evidence-backed call."""
     start = query_node(context, public_id).node
-    impact = query_impact(context, start.public_id, depth=depth, limit=limit)
+    # Blind spots are added once below, not on every nested impact walk.
+    impact = query_impact(
+        context, start.public_id, depth=depth, limit=limit, with_blind_spots=False
+    )
     signature = ""
     if start.file_path and start.start_line:
         with suppress(QueryError):
@@ -1653,6 +1687,7 @@ def plan_edit(
         "order": order,
         "map": {"stale": fresh["stale"], "changes": fresh["changes"]},
         "truncated": impact["truncated"],
+        "blind_spots": blind_spots(context),
     }
 
 
@@ -1794,6 +1829,7 @@ def verify_edit(
         "stale_users": stale_users[: max(1, int(limit))],
         "tests": report["tests"],
         "truncated": report["truncated"] or len(changed_files) > 10,
+        "blind_spots": blind_spots(context),
         "hint": (
             "Update the stale callers and run the listed tests, then `zenlo scan .`."
             if stale_users or changed_files
@@ -2024,7 +2060,9 @@ def what_changed(context: ProjectContext, *, limit: int = 40) -> dict[str, Any]:
             symbols.append(record.public_id)
         for symbol in symbols[:8]:
             try:
-                rows = query_impact(context, symbol, depth=1, limit=20)["affected"]
+                rows = query_impact(
+                    context, symbol, depth=1, limit=20, with_blind_spots=False
+                )["affected"]
             except QueryError:
                 continue
             for row in rows:
@@ -2056,6 +2094,7 @@ def what_changed(context: ProjectContext, *, limit: int = 40) -> dict[str, Any]:
             if changed_files or changes.deleted
             else "No files changed since the last scan."
         ),
+        "blind_spots": blind_spots(context),
     }
 
 
