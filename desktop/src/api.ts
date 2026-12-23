@@ -27,6 +27,10 @@ export function scanProject(
   return invoke<ProjectRecord>("scan_project", { path, full });
 }
 
+export function connectAiTools(path: string): Promise<Record<string, unknown>> {
+  return invoke<Record<string, unknown>>("connect_ai_tools", { path });
+}
+
 export function removeProject(path: string): Promise<ProjectRecord[]> {
   return invoke<ProjectRecord[]>("remove_project", { path });
 }

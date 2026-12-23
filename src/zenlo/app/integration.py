@@ -473,8 +473,9 @@ def _paths(project_root: Path) -> tuple[Path, str]:
 
 def _body(project_root: Path, engine: str | None) -> str:
     root, project = _paths(project_root)
-    command = _clean_engine(engine)
-    db = root / ".zenlo" / "zenlo.db"
+    on_path = engine is None and shutil.which("zenlo") is not None
+    command = "zenlo" if on_path else _clean_engine(engine)
+    db = ".zenlo/zenlo.db" if on_path else str(root / ".zenlo" / "zenlo.db")
     return f"""# ZENLO memory map for this project
 
 This project has a ZENLO memory map (a local SQLite graph of files, symbols,
@@ -690,29 +691,64 @@ def _target_paths(project_root: Path) -> dict[str, Path]:
     }
 
 
-def install_skill(project_root: str | Path, *, engine: str | None = None) -> dict[str, Any]:
-    """Install or refresh every managed integration. Idempotent and marker-guarded."""
+def install_skill(
+    project_root: str | Path,
+    *,
+    engine: str | None = None,
+    only: set[str] | None = None,
+) -> dict[str, Any]:
+    """Install or refresh managed integrations. Idempotent and marker-guarded.
+
+    ``only`` optionally restricts the install to the named targets
+    (``opencode``, ``cursor``, ``opencode-commands``, ``claude-commands``,
+    ``claude``, ``agents``, ``gemini``, ``copilot``); every other target is
+    reported as ``"skipped"`` and nothing is written for it.
+    """
     root = Path(project_root).resolve()
     if not root.is_dir():
         raise IntegrationError(f"project folder not found: {root}")
     targets = _target_paths(root)
+    if only is not None:
+        unknown = set(only) - targets.keys()
+        if unknown:
+            raise IntegrationError(f"unknown target(s): {', '.join(sorted(unknown))}")
+
+    def wanted(name: str) -> bool:
+        return only is None or name in only
+
     results: dict[str, str] = {}
-    results["opencode"] = _install_full_file(targets["opencode"], skill_content(root, engine))
-    results["cursor"] = _install_full_file(targets["cursor"], _cursor_content(root, engine))
-    results["opencode-commands"] = _install_full_file(
-        targets["opencode-commands"], controls_slash_content(root, engine, client="opencode")
+    results["opencode"] = (
+        _install_full_file(targets["opencode"], skill_content(root, engine))
+        if wanted("opencode")
+        else "skipped"
     )
-    results["claude-commands"] = _install_full_file(
-        targets["claude-commands"], controls_slash_content(root, engine, client="claude")
+    results["cursor"] = (
+        _install_full_file(targets["cursor"], _cursor_content(root, engine))
+        if wanted("cursor")
+        else "skipped"
+    )
+    results["opencode-commands"] = (
+        _install_full_file(
+            targets["opencode-commands"], controls_slash_content(root, engine, client="opencode")
+        )
+        if wanted("opencode-commands")
+        else "skipped"
+    )
+    results["claude-commands"] = (
+        _install_full_file(
+            targets["claude-commands"], controls_slash_content(root, engine, client="claude")
+        )
+        if wanted("claude-commands")
+        else "skipped"
     )
     block = _block_content(root, engine)
     for name in BLOCK_TARGETS:
-        results[name] = _install_block(targets[name], block)
+        results[name] = _install_block(targets[name], block) if wanted(name) else "skipped"
     changed = any(state in ("created", "updated") for state in results.values())
     return {
         "path": str(targets["opencode"]),
         "changed": changed,
-        "managed": results["opencode"] != "foreign",
+        "managed": results["opencode"] not in ("foreign", "skipped"),
         "targets": results,
     }
 

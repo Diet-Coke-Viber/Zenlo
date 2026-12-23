@@ -216,10 +216,6 @@ fn add_or_scan(
 
     let status = run_engine(&["status", &path_str, "--json"])?;
 
-    // Managed skill for AI assistants inside the project (read-only referral).
-    // A failure here must not fail the scan itself.
-    let _ = run_engine(&["integrate", "install", "--project", &path_str, "--json"]);
-
     // Derived copy of the map in ZENLO's own app-data area (display copy only;
     // the project's .zenlo remains authoritative, and no code is copied).
     let slug = slug_for(&canonical);
@@ -283,6 +279,22 @@ async fn scan_project(
     tauri::async_runtime::spawn_blocking(move || add_or_scan(&data, &path, full, true))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Explicit, user-confirmed install of the managed AI-tool files into a
+/// registered project. Nothing writes into a project until this is called
+/// from the "Connect AI tools" button.
+#[tauri::command]
+async fn connect_ai_tools(app: tauri::AppHandle, path: String) -> Result<Value, String> {
+    let data = app_data_dir(&app)?;
+    if !load_registry(&data).iter().any(|r| r.path == path) {
+        return Err("project is not in the list".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        run_engine(&["integrate", "install", "--project", &path, "--json"])
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -366,27 +378,13 @@ pub fn run() {
                 });
             }
 
-            // Continuous sync: refresh the managed skill in every registered
-            // project on startup, so moved installations or updated skill text
-            // heal themselves without user action.
-            if let Ok(data) = app.path().app_data_dir() {
-                let paths: Vec<String> = load_registry(&data).into_iter().map(|r| r.path).collect();
-                if !paths.is_empty() {
-                    std::thread::spawn(move || {
-                        for path in paths {
-                            let _ = run_engine(&[
-                                "integrate", "install", "--project", &path, "--json",
-                            ]);
-                        }
-                    });
-                }
-            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             list_projects,
             add_project,
             scan_project,
+            connect_ai_tools,
             remove_project,
             map_file_path
         ])

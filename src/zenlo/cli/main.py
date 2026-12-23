@@ -659,6 +659,15 @@ def _build_parser() -> argparse.ArgumentParser:
             metavar="COMMAND",
             help="command used to run ZENLO (default: this installation)",
         )
+        if name == "install":
+            integrate_sub.choices[name].add_argument(
+                "--only",
+                action="append",
+                default=None,
+                metavar="NAME",
+                help="install only this target (repeatable): opencode, cursor, "
+                "opencode-commands, claude-commands, claude, agents, gemini, copilot",
+            )
 
     return parser
 
@@ -1666,7 +1675,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
 
             if args.integrate_command == "install":
-                result = install_skill(args.project, engine=args.engine)
+                result = install_skill(
+                    args.project,
+                    engine=args.engine,
+                    only=set(args.only) if args.only else None,
+                )
             elif args.integrate_command == "remove":
                 result = remove_skill(args.project)
             else:

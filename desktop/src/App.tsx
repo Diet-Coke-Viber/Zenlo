@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Bot,
   Check,
   Copy,
   FolderOpen,
@@ -17,6 +18,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   addProject,
+  connectAiTools,
   getMapUrl,
   listProjects,
   removeProject,
@@ -40,6 +42,8 @@ export default function App() {
   const [mapSrc, setMapSrc] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [showConnect, setShowConnect] = useState(false);
+  const [connectResult, setConnectResult] = useState<string[] | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastIdRef = useRef(0);
   const busyRef = useRef(false);
@@ -158,6 +162,28 @@ export default function App() {
       await refreshList(record.path);
     } catch (e) {
       log(`Rescan failed: ${String(e)}`, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Explicit opt-in only: adding/scanning/starting the app never writes
+  // AI-tool files into a project; this button (after confirmation) does.
+  const connectTools = async () => {
+    if (!selectedPath) return;
+    setBusy(true);
+    try {
+      const result = await connectAiTools(selectedPath);
+      const targets = (result.targets ?? {}) as Record<string, unknown>;
+      const lines = Object.entries(targets).map(
+        ([name, state]) => `${name}: ${String(state)}`,
+      );
+      setConnectResult(lines.length > 0 ? lines : ["No per-file result returned."]);
+      log(`Connect AI tools: ${lines.join(", ")}`);
+    } catch (e) {
+      const text = `Connect AI tools failed: ${String(e)}`;
+      setConnectResult([text]);
+      log(text, true);
     } finally {
       setBusy(false);
     }
@@ -289,7 +315,19 @@ export default function App() {
               Projects ({projects.length})
             </span>
             {selected && (
-              <div className="ml-auto flex gap-1">
+              <div className="ml-auto flex items-center gap-1">
+                <button
+                  title="Connect AI tools (asks first, then writes managed files into this project)"
+                  onClick={() => {
+                    setConnectResult(null);
+                    setShowConnect(true);
+                  }}
+                  disabled={busy}
+                  className="flex items-center gap-1 rounded-md border border-accent/40 px-2 py-1.5 text-[11px] font-semibold text-cyan-50 transition hover:border-accent disabled:opacity-50"
+                >
+                  <Bot size={13} />
+                  Connect AI tools
+                </button>
                 <button
                   title="Rescan (refresh map + memory)"
                   onClick={() => void rescan(false)}
@@ -347,6 +385,83 @@ export default function App() {
           </div>
         </aside>
       </div>
+
+      {/* Connect AI tools: confirmation before anything is written, then
+          the per-file result (including unreadable and foreign). */}
+      {showConnect && selected && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
+          <div className="hud-clip w-full max-w-md border border-accent/50 bg-panel/95 p-4 shadow-[0_0_18px_rgb(34_216_245/0.25)] backdrop-blur">
+            <h2 className="hud-label text-sm font-semibold text-accent">
+              Connect AI tools
+            </h2>
+            {connectResult ? (
+              <>
+                <p className="mt-3 text-xs text-zinc-300">Per-file result:</p>
+                <ul className="mt-2 space-y-1 font-mono text-[11px] text-cyan-50/90">
+                  {connectResult.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <>
+                <p className="mt-3 text-xs leading-relaxed text-zinc-300">
+                  ZENLO will write into <span className="text-cyan-50">{selected.name}</span>:
+                </p>
+                <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs leading-relaxed text-zinc-300">
+                  <li>
+                    A marked ZENLO block appended to <code>AGENTS.md</code>,{" "}
+                    <code>CLAUDE.md</code>, <code>GEMINI.md</code> and{" "}
+                    <code>.github/copilot-instructions.md</code>
+                  </li>
+                  <li>
+                    Cursor rule <code>.cursor/rules/zenlo.mdc</code>
+                  </li>
+                  <li>
+                    OpenCode skill <code>.opencode/skills/zenlo/SKILL.md</code> and
+                    command <code>.opencode/commands/zencontrols.md</code>
+                  </li>
+                  <li>
+                    Claude command <code>.claude/commands/zencontrols.md</code>
+                  </li>
+                </ul>
+                <p className="mt-3 text-[11px] leading-relaxed text-zinc-500">
+                  Foreign or unreadable existing files are never rewritten; their
+                  per-file result is shown instead.
+                </p>
+              </>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              {!connectResult && (
+                <button
+                  onClick={() => setShowConnect(false)}
+                  disabled={busy}
+                  className="rounded-md border border-line px-3 py-1.5 text-xs text-zinc-300 transition hover:bg-panel3 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+              )}
+              {connectResult ? (
+                <button
+                  onClick={() => setShowConnect(false)}
+                  className="hud-btn bg-accent px-3 py-1.5 text-xs font-semibold text-[#00131a] transition hover:bg-accent2"
+                >
+                  Close
+                </button>
+              ) : (
+                <button
+                  onClick={() => void connectTools()}
+                  disabled={busy}
+                  className="hud-btn flex items-center gap-1.5 bg-accent px-3 py-1.5 text-xs font-semibold text-[#00131a] transition hover:bg-accent2 disabled:opacity-50"
+                >
+                  {busy ? <Loader2 size={13} className="animate-spin" /> : <Bot size={13} />}
+                  Connect AI tools
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Toasts: notices/errors; click to expand, copy full text */}
       <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[340px] flex-col gap-2">
