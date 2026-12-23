@@ -149,6 +149,16 @@ def scan_project(
                 discovered = discover_python_files(context.root, scan_options)
                 current = collect_facts(context.root, discovered)
                 changes = classify(current, previous)
+                touched = {*changes.modified, *changes.new, *changes.deleted}
+                if any(
+                    path.endswith(".json")
+                    and ("tsconfig" in Path(path).name or "jsconfig" in Path(path).name)
+                    for path in touched
+                ):
+                    # Path aliases come from tsconfig/jsconfig: a changed one can
+                    # re-resolve imports anywhere, so an incremental scan is not safe.
+                    full = True
+                    changes.reason = "tsconfig/jsconfig changed"
                 missing = sorted(path for path in changes.unchanged if path not in snapshots)
                 if missing:
                     moves = set(missing)
@@ -165,14 +175,15 @@ def scan_project(
                         f"reparsing {len(missing)} file(s) without a usable snapshot: "
                         f"{shown}{extra}",
                     ]
-                changes.reason = "incremental"
-                incremental = True
-                scan_result = ScanResult(
-                    scan_result.files,
-                    tuple(scan_result.warnings) + tuple(cache_warnings),
-                    scan_result.started_at,
-                    scan_result.duration_ms,
-                )
+                if not full:
+                    changes.reason = "incremental"
+                    incremental = True
+                    scan_result = ScanResult(
+                        scan_result.files,
+                        tuple(scan_result.warnings) + tuple(cache_warnings),
+                        scan_result.started_at,
+                        scan_result.duration_ms,
+                    )
         if not incremental:
             changes.reason = "full scan requested" if full else "no valid previous index"
             scan_result = scan_source_tree(context.root, scan_options)
@@ -191,7 +202,9 @@ def scan_project(
                     ),
                 )
             context.database.set_database_ceiling(ceiling)
-            write_result: WriteResult = GraphWriter(context.database).replace_snapshot(
+            write_result: WriteResult = GraphWriter(
+                context.database, root=context.root
+            ).replace_snapshot(
                 scan_result,
                 run_id=run_id,
                 budget_check=lambda: context.storage.check_budget("store scan snapshot"),

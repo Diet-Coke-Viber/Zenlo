@@ -68,6 +68,12 @@ zenlo controls
 `zenlo controls` prints everything you can do next (rescan, watch, git hooks,
 health check, memory review, AI-tool setup) in one list.
 
+TypeScript/JavaScript path aliases (`@/lib/m`) are read from each project's
+`tsconfig.json`/`jsconfig.json` (including `extends` of relative configs). A
+changed `tsconfig`/`jsconfig` file triggers a full rescan automatically; if your
+aliases live in a base config with another name, run `zenlo scan . --full` after
+editing it.
+
 To build the **desktop app** from source you also need Node.js and the Rust
 toolchain, then:
 

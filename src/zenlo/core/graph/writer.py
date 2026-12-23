@@ -28,6 +28,7 @@ from zenlo.core.indexing.python_parser import (
     SourceSpan,
 )
 from zenlo.core.indexing.scanner import ScannedFile, ScanResult
+from zenlo.core.indexing.tsconfig import resolve_alias
 from zenlo.core.memory.store import KINDS, rebuild_memory_graph
 from zenlo.core.storage.database import Database
 from zenlo.foundation.errors import GraphError
@@ -111,9 +112,10 @@ def _json(metadata: dict[str, Any]) -> str:
 class GraphWriter:
     """Replace the stored graph with one scan snapshot."""
 
-    def __init__(self, database: Database) -> None:
+    def __init__(self, database: Database, root: Path | None = None) -> None:
         self.db = database
         self.connection = database.connection
+        self.root = root
 
     def replace_snapshot(
         self,
@@ -1331,8 +1333,8 @@ class GraphWriter:
             warnings=tuple(warnings),
         )
 
-    @staticmethod
     def _resolve_import_target(
+        self,
         scanned: ScannedFile,
         parsed: ParsedFile,
         parsed_import: ParsedImport,
@@ -1363,6 +1365,14 @@ class GraphWriter:
                 if attempt in project_paths:
                     return attempt, "resolved", attempt
             return stem, "unresolved", None
+        if self.root is not None and language in ("javascript", "typescript", "tsx"):
+            matched, found = resolve_alias(
+                self.root, scanned.relative_path, parsed_import.module, project_paths
+            )
+            if found:
+                return found, "resolved", found
+            if matched:
+                return parsed_import.module, "unresolved", None
         if parsed_import.level == 0:
             target = parsed_import.module
             if target in module_map:
