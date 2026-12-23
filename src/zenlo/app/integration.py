@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -578,16 +580,31 @@ def skill_path(project_root: str | Path) -> Path:
 
 def _atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8", newline="\n")
-    os.replace(temporary, path)
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=".zenlo-", suffix=".tmp")
+    temporary = Path(name)
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(text.encode("utf-8"))
+        if path.exists():
+            shutil.copymode(path, temporary)
+        else:
+            os.chmod(temporary, 0o644)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _read_existing(path: Path) -> str | None:
+    """Exact text of an existing file (BOM and CRLF kept), or None if unreadable."""
+    try:
+        return path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
 
 
 def _read(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return ""
+    """For detection and comparison only. Never use the result to rewrite a file."""
+    return (_read_existing(path) or "").replace("\r\n", "\n")
 
 
 def _is_managed(path: Path) -> bool:
@@ -619,21 +636,24 @@ def _remove_full_file(path: Path) -> str:
 
 
 def _install_block(path: Path, block: str) -> str:
-    text = _read(path) if path.exists() else ""
+    existed = path.exists()
+    text = _read_existing(path) if existed else ""
+    if text is None:
+        return "unreadable"  # never rewrite a file we cannot read
+    newline = "\r\n" if "\r\n" in text else "\n"
+    block = block.replace("\r\n", "\n").replace("\n", newline)
     if BLOCK_START in text:
         start = text.index(BLOCK_START)
         end = text.find(BLOCK_END, start)
         if end < 0:
             return "foreign"  # half-written block: never guess
-        end += len(BLOCK_END)
-        updated = text[:start] + block + text[end:]
+        updated = text[:start] + block + text[end + len(BLOCK_END) :]
     elif text.strip():
-        updated = text.rstrip("\n") + "\n\n" + block + "\n"
+        updated = text.rstrip("\r\n") + newline * 2 + block + newline
     else:
-        updated = block + "\n"
-    if path.exists() and updated == text:
+        updated = block + newline
+    if existed and updated == text:
         return "unchanged"
-    existed = path.exists()
     _atomic_write(path, updated)
     return "updated" if existed else "created"
 
@@ -641,19 +661,21 @@ def _install_block(path: Path, block: str) -> str:
 def _remove_block(path: Path) -> str:
     if not path.exists():
         return "absent"
-    text = _read(path)
+    text = _read_existing(path)
+    if text is None:
+        return "unreadable"
     if BLOCK_START not in text:
         return "foreign"
     start = text.index(BLOCK_START)
     end = text.find(BLOCK_END, start)
     if end < 0:
         return "foreign"
-    end += len(BLOCK_END)
-    remaining = (text[:start] + text[end:]).strip("\n")
+    newline = "\r\n" if "\r\n" in text else "\n"
+    remaining = (text[:start] + text[end + len(BLOCK_END) :]).rstrip("\r\n")
     if not remaining.strip():
         path.unlink()
         return "removed"
-    _atomic_write(path, remaining + "\n")
+    _atomic_write(path, remaining + newline)
     return "updated"
 
 
