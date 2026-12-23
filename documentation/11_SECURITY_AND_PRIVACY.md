@@ -199,6 +199,17 @@ Before logging, exporting, caching, or sending to a provider:
 Redaction is best-effort. It reduces risk; it does not guarantee perfect detection. The product must
 say so.
 
+Implemented in `zenlo.foundation.redaction` (`redact()`), applied when memory is stored
+(`title`, `description` and every string inside `evidence`, on both add and update) and when
+source text is returned (`read_symbol`, which sets `"redacted": true` when it changed something;
+`query_search` signatures, snippets and docstrings; `brief_context` scoring reads; and memory
+candidate listings from ADR/TODO/WHY markers). It is deliberately not applied before parsing or
+hashing, where the original bytes are needed.
+
+Existing databases are not rewritten: memory rows stored before this change keep their old text
+until the item is updated or recreated. Anyone whose project database may contain a secret should
+rotate that secret and update or recreate the affected items.
+
 ### 10.3 Never store
 
 - Credentials in the project database, logs, exports, tests, or fixtures.

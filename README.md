@@ -97,6 +97,11 @@ ZENLO only **guides**: every answer points at real files, lines and connections.
 It never changes your code, and an AI can only add memory as *unapproved drafts*
 until you approve them.
 
+**Secrets:** text stored in project memory and source snippets ZENLO returns are passed through
+best-effort redaction (common key/token patterns and `password is ...` style leaks are masked).
+This cannot detect every secret, so do not rely on it alone. Databases created before redaction
+existed keep their old text until those items are updated — rotate any secret that was stored.
+
 ---
 
 ## Requirements

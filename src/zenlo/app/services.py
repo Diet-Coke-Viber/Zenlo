@@ -61,6 +61,7 @@ from zenlo.foundation.errors import (
 )
 from zenlo.foundation.hashing import utc_now_iso
 from zenlo.foundation.paths import is_within
+from zenlo.foundation.redaction import redact
 
 
 @dataclass(frozen=True, slots=True)
@@ -547,7 +548,7 @@ def _docstrings_by_line(source: str) -> dict[int, str]:
         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             doc = ast.get_docstring(item)
             if doc:
-                found[item.lineno] = doc.strip().splitlines()[0][:200]
+                found[item.lineno] = redact(doc.strip().splitlines()[0])[:200]
     return found
 
 
@@ -590,8 +591,10 @@ def query_search(
                 file_cache[path] = lines
             if lines and 0 < int(line) <= len(lines):
                 start = int(line) - 1
-                item["signature"] = lines[start].strip()[:200]
-                item["snippet"] = "\n".join(row.strip() for row in lines[start : start + 3])[:400]
+                item["signature"] = redact(lines[start].strip())[:200]
+                item["snippet"] = redact(
+                    "\n".join(row.strip() for row in lines[start : start + 3])
+                )[:400]
                 if str(path).endswith((".py", ".pyi")):
                     docs = doc_cache.get(path)
                     if docs is None:
@@ -845,7 +848,8 @@ def read_symbol(
     path = (root / node.file_path).resolve()
     if not is_within(path, root) or not path.is_file():
         raise QueryError(f"source file is not available inside the project: {node.file_path}")
-    source = path.read_text(encoding="utf-8", errors="replace")
+    raw_source = path.read_text(encoding="utf-8", errors="replace")
+    source = redact(raw_source)  # best-effort; line numbers are unchanged
     lines = source.splitlines()
     first = max(1, int(node.start_line) - max(0, int(around)))
     last = min(len(lines), int(node.end_line or node.start_line) + max(0, int(around)))
@@ -866,12 +870,13 @@ def read_symbol(
         numbered.append({"line": first + offset, "text": clipped})
         used += len(clipped)
     signature = next((row["text"].strip() for row in numbered if row["text"].strip()), "")
-    docstring = (
-        _python_docstring(source, int(node.start_line))
+    raw_docstring = (
+        _python_docstring(raw_source, int(node.start_line))
         if node.file_path.endswith((".py", ".pyi"))
         else None
     )
-    return {
+    docstring = redact(raw_docstring) if raw_docstring is not None else None
+    result = {
         **_node_brief(node),
         "signature": signature,
         "docstring": docstring,
@@ -881,6 +886,9 @@ def read_symbol(
         "lines": numbered,
         "truncated": truncated,
     }
+    if source != raw_source:
+        result["redacted"] = True
+    return result
 
 
 _MANAGED_ASSISTANT_FILES = frozenset(
@@ -1624,7 +1632,7 @@ def _read_line(context: ProjectContext, path: str, line: int) -> str | None:
     if not is_within(candidate, root) or not candidate.is_file():
         return None
     try:
-        lines = candidate.read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = redact(candidate.read_text(encoding="utf-8", errors="replace")).splitlines()
     except OSError:
         return None
     return lines[line - 1] if 0 < line <= len(lines) else None
@@ -2074,7 +2082,7 @@ def brief_context(context: ProjectContext, task: str, *, max_symbols: int = 8) -
         if lines is None:
             source_path = (root / node.file_path).resolve()
             lines = (
-                source_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                redact(source_path.read_text(encoding="utf-8", errors="replace")).splitlines()
                 if is_within(source_path, root) and source_path.is_file()
                 else []
             )

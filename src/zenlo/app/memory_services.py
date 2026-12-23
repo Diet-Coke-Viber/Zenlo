@@ -16,6 +16,7 @@ from typing import Any
 from zenlo.app.context import ProjectContext
 from zenlo.core.memory.store import MemoryStore, rebuild_memory_graph
 from zenlo.foundation.errors import StorageBudgetExceeded
+from zenlo.foundation.redaction import redact
 
 # Imperative task form only ('TODO: ...', 'TODO(name): ...', 'TODO - ...'):
 # prose mentions such as 'TODO/FIXME markers become ...' must not draft tasks.
@@ -245,8 +246,8 @@ def memory_ingest(
                     {
                         "source": "adr-ingest",
                         "kind": "decision",
-                        "title": f"ADR: {title}"[:200],
-                        "description": summary,
+                        "title": redact(f"ADR: {title}"[:200]),
+                        "description": redact(summary),
                         "status": status,
                         "file": record.path,
                         "line": 1,
@@ -260,7 +261,7 @@ def memory_ingest(
                 match = re.search(r"\b(WHY|NOTE):\s*(.{10,})", comment)
                 if not match:
                     continue
-                detail = match.group(2).strip().rstrip("*/#> ")
+                detail = redact(match.group(2).strip().rstrip("*/#> "))
                 candidates.append(
                     {
                         "source": "why-comment",
@@ -596,7 +597,7 @@ def memory_suggest(
             if key in seen:
                 continue
             seen.add(key)
-            detail = match.group(2).strip().rstrip("*/#> ")
+            detail = redact(match.group(2).strip().rstrip("*/#> "))
             candidates.append(
                 {
                     "file": record.path,

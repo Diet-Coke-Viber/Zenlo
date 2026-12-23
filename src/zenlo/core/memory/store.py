@@ -30,10 +30,25 @@ from zenlo.core.memory.vocabulary import (
 )
 from zenlo.foundation.errors import QueryError
 from zenlo.foundation.hashing import utc_now_iso
+from zenlo.foundation.redaction import redact
 
 
 def _json(value: dict[str, Any] | None) -> str:
     return json.dumps(value or {}, sort_keys=True, separators=(",", ":"))
+
+
+def _redact_strings(value: Any) -> Any:
+    """Best-effort redaction of every string inside a memory evidence value."""
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {
+            redact(key) if isinstance(key, str) else key: _redact_strings(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_redact_strings(item) for item in value]
+    return value
 
 
 def _metadata(raw: str | None) -> dict[str, Any]:
@@ -352,6 +367,9 @@ class MemoryStore:
         title = str(title).strip()
         if not title:
             raise QueryError("title must not be empty")
+        title = redact(title)
+        description = redact(description)
+        evidence = _redact_strings(evidence) if evidence is not None else None
         chosen_status = status or DEFAULT_STATUS[kind]
         if kind == "verification" and result is not None and status is None:
             chosen_status = result
@@ -537,6 +555,12 @@ class MemoryStore:
     ) -> dict[str, Any]:
         item = self.require(item_id)
         public_id = item["public_id"]
+        if title is not None:
+            title = redact(title)
+        if description is not None:
+            description = redact(description)
+        if evidence is not None:
+            evidence = _redact_strings(evidence)
         changes: list[tuple[str, Any, Any]] = []
         if title is not None and str(title).strip() != item["title"]:
             if not str(title).strip():
@@ -629,7 +653,8 @@ class MemoryStore:
         for field, _old, new in changes:
             if field == "status":
                 continue  # already recorded; value still applied below
-            assignments.append(f"{field} = ?")
+            column = "evidence_json" if field == "evidence" else field
+            assignments.append(f"{column} = ?")
             values.append(_json(new) if field == "evidence" else new)
         if status is not None and status != item["status"]:
             assignments.append("status = ?")
