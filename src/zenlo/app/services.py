@@ -120,8 +120,15 @@ def scan_project(
         snapshots: dict[str, tuple[object, str]] = {}
         if not full:
             rows = context.database.query(
-                "SELECT path, content_hash, size_bytes, mtime_ns FROM files"
+                "SELECT path, content_hash, size_bytes, mtime_ns, parse_error FROM files"
             )
+            # Size-skipped files have no snapshot by design; re-reading them on
+            # every scan would be the only alternative, so they stay unchanged.
+            skipped_paths = {
+                str(row["path"])
+                for row in rows
+                if str(row["parse_error"] or "").startswith("skipped: larger than")
+            }
             previous = {
                 str(row["path"]): (
                     str(row["content_hash"]),
@@ -159,7 +166,11 @@ def scan_project(
                     # re-resolve imports anywhere, so an incremental scan is not safe.
                     full = True
                     changes.reason = "tsconfig/jsconfig changed"
-                missing = sorted(path for path in changes.unchanged if path not in snapshots)
+                missing = sorted(
+                    path
+                    for path in changes.unchanged
+                    if path not in snapshots and path not in skipped_paths
+                )
                 if missing:
                     moves = set(missing)
                     changes.unchanged = [p for p in changes.unchanged if p not in moves]
@@ -1707,10 +1718,16 @@ def _disk_entities(
     context: ProjectContext, path: str
 ) -> tuple[dict[str, tuple[int | None, int | None]], str | None]:
     from zenlo.core.indexing.languages.registry import extractor_for_path
+    from zenlo.core.indexing.scanner import MAX_SOURCE_BYTES, SKIPPED_TOO_LARGE
 
     adapter = extractor_for_path(path)
     if adapter is None:
         return {}, None
+    try:
+        if (context.root / path).stat().st_size > MAX_SOURCE_BYTES:
+            return {}, SKIPPED_TOO_LARGE
+    except OSError:
+        return {}, "cannot read file"
     try:
         parsed = adapter.extract(path, (context.root / path).read_bytes())
     except Exception as exc:  # a broken file is reported, never fatal

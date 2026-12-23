@@ -21,7 +21,12 @@ from zenlo.core.indexing.languages.base import (
     SourceSpan,
 )
 from zenlo.core.indexing.languages.registry import extractor_for_path
-from zenlo.core.indexing.scanner import ScannedFile, ScanResult
+from zenlo.core.indexing.scanner import (
+    MAX_SOURCE_BYTES,
+    SKIPPED_TOO_LARGE,
+    ScannedFile,
+    ScanResult,
+)
 from zenlo.foundation.hashing import sha256_bytes, utc_now_iso
 
 ADAPTERS = "zenlo-incremental"
@@ -252,6 +257,20 @@ def build_scan_result(
         fact = current[path]
         cached = snapshots.get(path)
         parsed: ParsedFile | None = None
+        if fact.size > MAX_SOURCE_BYTES:
+            # Same rule as the full scan: recorded with its hash, never parsed.
+            files.append(
+                ScannedFile(
+                    relative_path=path,
+                    size_bytes=fact.size,
+                    content_hash=fact.content_hash,
+                    mtime_ns=fact.mtime_ns,
+                    parse_status="warning",
+                    parse_error=SKIPPED_TOO_LARGE,
+                    parsed=None,
+                )
+            )
+            continue
         needs_parse = force_parse or path not in changes.unchanged or cached is None
         if needs_parse:
             try:

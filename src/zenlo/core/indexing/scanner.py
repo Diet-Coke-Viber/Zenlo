@@ -21,6 +21,10 @@ from zenlo.foundation.hashing import sha256_bytes, utc_now_iso
 from zenlo.foundation.paths import is_link_like
 
 PYTHON_EXTENSIONS = frozenset({".py", ".pyi"})  # legacy export, kept for compatibility
+# Files above this are recorded (with their hash) but not parsed: a huge
+# generated/minified file would cost time and memory for little map value.
+MAX_SOURCE_BYTES = 2_000_000
+SKIPPED_TOO_LARGE = "skipped: larger than 2 MB"
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,6 +174,21 @@ def scan_project(
             continue
 
         content_hash = sha256_bytes(source)
+        if len(source) > MAX_SOURCE_BYTES:
+            # Keep the hash: otherwise the file looks changed on every scan.
+            warnings.append(f"skipped {relative}: {SKIPPED_TOO_LARGE}")
+            files.append(
+                ScannedFile(
+                    relative_path=relative,
+                    size_bytes=len(source),
+                    content_hash=content_hash,
+                    mtime_ns=int(stat.st_mtime_ns),
+                    parse_status="warning",
+                    parse_error=SKIPPED_TOO_LARGE,
+                    parsed=None,
+                )
+            )
+            continue
         parsed: ParsedFile | None = None
         parse_status = "ok"
         parse_error: str | None = None
