@@ -17,6 +17,7 @@ from typing import Any
 from zenlo.app.context import ProjectContext
 from zenlo.app.memory_services import (
     memory_decisions,
+    memory_linked_code,
     memory_linked_memory,
     memory_list,
     memory_requirements,
@@ -835,6 +836,33 @@ def _stem(word: str) -> str:
     if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
         return word[:-1]
     return word
+
+
+_IDENTIFIER_TOKEN = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
+
+
+def _identifier_words(name: str) -> list[str]:
+    """Split ``camelCase``, ``snake_case`` and dotted names into lower-case words."""
+    words: list[str] = []
+    for part in re.split(r"[^A-Za-z0-9]+", name or ""):
+        for token in _IDENTIFIER_TOKEN.findall(part):
+            token = token.lower()
+            if token not in words:
+                words.append(token)
+    return words
+
+
+# Small local synonym table: no AI model, no network. A task word in a group
+# also matches an identifier or note using any other member of that group.
+_BRIEF_SYNONYMS = (
+    frozenset({"login", "signin", "sign", "auth", "authenticate"}),
+    frozenset({"delete", "remove"}),
+    frozenset({"config", "configuration", "settings"}),
+)
+
+
+def _brief_synonyms(word: str) -> set[str]:
+    return {member for group in _BRIEF_SYNONYMS if word in group for member in group}
 
 
 def _brief_terms(task: str) -> list[str]:
@@ -2128,6 +2156,7 @@ def brief_context(context: ProjectContext, task: str, *, max_symbols: int = 8) -
     words = _brief_terms(task)
     scores: dict[str, float] = {}
     matched: dict[str, set[str]] = {}
+    kinds: dict[str, str] = {}
     code_suffixes = {
         ".py",
         ".pyi",
@@ -2142,37 +2171,54 @@ def brief_context(context: ProjectContext, task: str, *, max_symbols: int = 8) -
         ".rs",
     }
     for word in words:
-        hits = query_search(context, word, limit=50, enrich=False)
-        # Term specificity: a word found almost everywhere ("open", "name")
-        # says little about intent; a rare word ("hotspots") says a lot.
-        specificity = 1.6 if len(hits) <= 3 else (1.0 if len(hits) <= 15 else 0.55)
-        for hit in hits[:12]:
-            pid = str(hit["public_id"])
-            kind = str(hit.get("kind") or "")
-            file_hint = str(hit.get("file") or "")
-            # Code symbols outrank docs: a task is about code, and README or
-            # heading hits otherwise win by sheer text volume.
-            weight = {
-                "function": 3.0,
-                "method": 3.0,
-                "class": 3.0,
-                "interface": 3.0,
-                "file": 1.0,
-                "heading": 0.1,
-                "module": 0.3,
-            }.get(kind, 1.0)
-            simple = str(hit.get("title") or "").rsplit("#", 1)[-1].rsplit(".", 1)[-1].lower()
-            if simple == word:
-                weight += 6.0  # exact name match first
-            elif word and word in simple:
-                weight += 2.5
-            suffix = Path(file_hint).suffix.lower()
-            if suffix and suffix not in code_suffixes:
-                weight *= 0.2  # JSON/lock/Markdown keys are noise for a code task
-            if _looks_like_test(file_hint):
-                weight *= 0.3  # tests describe the task; they are rarely the edit target
-            scores[pid] = scores.get(pid, 0.0) + weight * specificity
-            matched.setdefault(pid, set()).add(word)
+        # Search the word and its synonyms: the index holds real identifiers
+        # ("authenticate_user"), not the words a user happens to type.
+        family = {word, *_brief_synonyms(word)}
+        seen_hits: set[str] = set()
+        for search_word in [word, *sorted(family - {word})]:
+            hits = [
+                hit
+                for hit in query_search(context, search_word, limit=50, enrich=False)
+                if str(hit["public_id"]) not in seen_hits
+            ]
+            if search_word != word:
+                hits = hits[:6]  # synonym hits are weaker evidence than a literal match
+            # Term specificity: a word found almost everywhere ("open", "name")
+            # says little about intent; a rare word ("hotspots") says a lot.
+            specificity = 1.6 if len(hits) <= 3 else (1.0 if len(hits) <= 15 else 0.55)
+            for hit in hits[:12]:
+                pid = str(hit["public_id"])
+                seen_hits.add(pid)
+                kind = str(hit.get("kind") or "")
+                file_hint = str(hit.get("file") or "")
+                # Code symbols outrank docs: a task is about code, and README or
+                # heading hits otherwise win by sheer text volume.
+                weight = {
+                    "function": 3.0,
+                    "method": 3.0,
+                    "class": 3.0,
+                    "interface": 3.0,
+                    "file": 1.0,
+                    "heading": 0.1,
+                    "module": 0.3,
+                }.get(kind, 1.0)
+                simple = str(hit.get("title") or "").rsplit("#", 1)[-1].rsplit(".", 1)[-1]
+                name_words = set(_identifier_words(simple))
+                if word in name_words:
+                    weight += 6.0  # exact name word first
+                    matched.setdefault(pid, set()).add(f"name:{word}")
+                elif family & name_words:
+                    weight += 2.5
+                    for hit_word in sorted(family & name_words):
+                        matched.setdefault(pid, set()).add(f"name:{hit_word}")
+                kinds[pid] = kind
+                suffix = Path(file_hint).suffix.lower()
+                if suffix and suffix not in code_suffixes:
+                    weight *= 0.2  # JSON/lock/Markdown keys are noise for a code task
+                if _looks_like_test(file_hint):
+                    weight *= 0.3  # tests describe the task; they are rarely the edit target
+                scores[pid] = scores.get(pid, 0.0) + weight * specificity
+                matched.setdefault(pid, set()).add(f"search:{word}")
     # Docstring/body evidence: a symbol whose source text (not just its name)
     # contains the task words is far more likely to be the answer. Only the
     # top candidates are read, once per file.
@@ -2200,8 +2246,33 @@ def brief_context(context: ProjectContext, task: str, *, max_symbols: int = 8) -
             continue
         end = min(len(lines), int(node.end_line or node.start_line))
         body = "\n".join(lines[int(node.start_line) - 1 : end]).lower()
-        evidence = sum(1 for word in words if word and word in body)
-        scores[pid] += 3.0 * evidence
+        evidence = [word for word in words if word and word in body]
+        scores[pid] += 3.0 * len(evidence)
+        for word in evidence:
+            matched.setdefault(pid, set()).add(f"docstring:{word}")
+    # Linked notes: a note whose own words match the task pulls the code it is
+    # linked to into the results. Note evidence alone is marked weak later.
+    def note_terms(text: str) -> set[str]:
+        note_words = set(_identifier_words(text))
+        return {
+            word for word in words if word in note_words or (_brief_synonyms(word) & note_words)
+        }
+
+    for note in memory_list(context, limit=200):
+        terms = note_terms(f"{note.get('title') or ''} {note.get('description') or ''}")
+        if not terms:
+            continue
+        try:
+            linked = memory_linked_code(context, str(note["public_id"]))
+        except QueryError:
+            continue
+        for row in linked:
+            code_id = str(row.get("target") or "")
+            if not code_id:
+                continue
+            scores[code_id] = scores.get(code_id, 0.0) + 2.0 * len(terms)
+            for word in terms:
+                matched.setdefault(code_id, set()).add(f"note:{word}")
     ranked_all = sorted(scores, key=lambda pid: (-scores[pid], pid))
     # Diversity: at most two symbols per file, so one huge generated file
     # cannot fill the whole brief.
@@ -2234,11 +2305,18 @@ def brief_context(context: ProjectContext, task: str, *, max_symbols: int = 8) -
                 signature = read_symbol(context, pid, max_lines=1)["signature"]
             except QueryError:
                 signature = ""
+        matched_on = sorted(matched.get(pid, set()))
         entries.append(
             {
                 **_node_brief(node),
                 "signature": signature,
-                "matched": len(matched.get(pid, set())),
+                "matched": len(matched_on),
+                "matched_on": matched_on,
+                # Nothing matched the symbol's name or its docstring: only
+                # search text or a linked note did, so trust it less.
+                "weak_match": not any(
+                    item.startswith(("name:", "docstring:")) for item in matched_on
+                ),
                 "score": round(scores.get(pid, 0.0), 2),
                 "callers": callers,
             }
