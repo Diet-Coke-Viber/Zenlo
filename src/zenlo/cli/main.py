@@ -544,7 +544,7 @@ def _build_parser() -> argparse.ArgumentParser:
     trace_parser.add_argument("--json", action="store_true")
 
     plan_parser = query_sub.add_parser(
-        "plan", help="what to check before editing a symbol (callers, tests, risk, order)"
+        "plan", help="what to check before editing a symbol (callers, tests, facts, order)"
     )
     _add_project_argument(plan_parser)
     plan_parser.add_argument("symbol", help="exact node id or plain name")
@@ -1495,19 +1495,23 @@ def _command_query(args: argparse.Namespace) -> int:
             if args.json:
                 _print_json(result)
             else:
-                node, risk = result["node"], result["risk"]
+                node, facts = result["node"], result["facts"]
                 print(f"{node['id']}  {node['signature']}")
-                print(f"  risk: {risk['level']} ({risk['score']}) - {'; '.join(risk['reasons'])}")
+                print(
+                    f"  facts: {facts['direct_callers']} direct caller(s), "
+                    f"{facts['transitive_dependents']} transitive dependent(s), "
+                    f"{facts['dependent_files']} dependent file(s), "
+                    f"{facts['detected_test_files']} detected test file(s)"
+                )
                 print(f"  callers: {len(result['callers'])}")
                 for caller in result["callers"][:10]:
                     print(
                         f"    {caller['id']}  {caller['file']}:{caller['line']}  "
-                        f"hop {caller['hop']}  conf {caller['confidence']}"
+                        f"hop {caller['hop']}  link {caller.get('link')}"
                     )
                 print(f"  tests: {', '.join(result['tests']['files']) or '-'}")
                 for step in result["order"]:
                     print(f"  step: {step}")
-                print(f"  {result['hint']}")
             return 0
 
         if args.query_command == "trace":

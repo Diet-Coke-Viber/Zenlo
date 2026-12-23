@@ -1067,7 +1067,7 @@ def project_freshness(context: ProjectContext) -> dict[str, Any]:
 
 
 def query_hotspots(context: ProjectContext, *, limit: int = 15) -> tuple[dict[str, Any], ...]:
-    """Most depended-on nodes in THIS project, ranked by risk.
+    """Most depended-on nodes in THIS project, ranked by fan-in and test coverage.
 
     Only internal nodes are ranked (external library modules such as
     ``module:pytest`` have no project file and cannot be edited, so they are
@@ -1104,7 +1104,7 @@ def query_hotspots(context: ProjectContext, *, limit: int = 15) -> tuple[dict[st
         item["file"] = path
         item["has_test"] = has_test
         item["score"] = round(fan_in * (1.0 if has_test else 1.5), 2)
-        item["risk"] = "high" if not has_test else "covered"
+        item["risk"] = "no test detected" if not has_test else "covered"
         results.append(item)
     results.sort(key=lambda item: (-float(item["score"]), -int(item["fan_in"]), str(item["id"])))
     return tuple(results[:limit])
@@ -1610,45 +1610,32 @@ def plan_edit(
     direct = len([row for row in impact["callers"] if row["hop"] == 1])
     transitive = max(0, len(impact["affected"]) - direct)
     distinct_files = len({str(row["file"]) for row in impact["affected"]})
-    score = (
-        min(40, direct * 5)
-        + min(20, transitive * 2)
-        + (20 if not impact["tests"] else 0)
-        + min(10, distinct_files)
-        + (10 if int(depth) >= 2 else 0)
-    )
-    level = "low" if score < 30 else ("medium" if score < 60 else "high")
-    reasons = [
-        f"{direct} direct caller(s), {transitive} transitive dependent(s)",
-        f"{distinct_files} dependent file(s)",
-        "no test file reaches it"
-        if not impact["tests"]
-        else f"{len(impact['tests'])} test file(s)",
-    ]
+    facts = {
+        "direct_callers": direct,
+        "transitive_dependents": transitive,
+        "dependent_files": distinct_files,
+        "detected_test_files": len(impact["tests"]),
+    }
     fresh = project_freshness(context)
     order = [
-        "Run the listed tests first (baseline).",
-        f"Edit {start.label} in {start.file_path or 'its file'}.",
-        "Re-check the callers listed below.",
-        "Run the tests again.",
-        "zenlo scan . to refresh the map.",
+        "Review the callers listed.",
+        "Check the listed test files.",
+        "Rescan the map after editing.",
     ]
     return {
         "node": {**_node_brief(start), "signature": signature},
-        "risk": {"score": score, "level": level, "reasons": reasons},
+        "facts": facts,
         "callers": impact["callers"],
         "affected_total": len(impact["affected"]),
         "owner_files": owner_files[:20],
         "tests": {
             "files": impact["tests"],
             "symbols": impact["test_symbols"],
-            "commands": [f"pytest {path}" for path in impact["tests"][:20]],
         },
         "memory": impact["memory"],
         "order": order,
         "map": {"stale": fresh["stale"], "changes": fresh["changes"]},
         "truncated": impact["truncated"],
-        "hint": "The risk score is a deterministic heuristic, not a prediction.",
     }
 
 

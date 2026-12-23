@@ -182,7 +182,7 @@ CONTROLS: tuple[Control, ...] = (
         "Check",
         "Before-edit checklist",
         "{engine} query plan <symbol> --project {project}",
-        "Callers, tests, risk, edit order and map freshness for one symbol.",
+        "Callers, tests, facts, edit order and map freshness for one symbol.",
     ),
     Control(
         "trace",

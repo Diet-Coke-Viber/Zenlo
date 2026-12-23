@@ -868,8 +868,8 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     {
         "name": "plan_edit",
         "description": (
-            "Read-only checklist before changing a symbol: signature, risk score and reasons, "
-            "function-level callers, owner files, tests to run, linked memory, edit order and "
+            "Read-only checklist before changing a symbol: signature, caller and dependent facts, "
+            "function-level callers, owner files, detected test files, linked memory, edit order and "
             "map freshness."
         ),
         "inputSchema": _object_schema(
