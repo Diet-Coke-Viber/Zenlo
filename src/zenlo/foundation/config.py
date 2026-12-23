@@ -92,7 +92,7 @@ class ProjectConfig:
 def default_config(
     name: str,
     *,
-    zenlo_version: str = "0.1.0",
+    zenlo_version: str = "2.0.0",
     created_at: str | None = None,
     limit_bytes: int = PRODUCT_LIMIT_BYTES,
 ) -> ProjectConfig:

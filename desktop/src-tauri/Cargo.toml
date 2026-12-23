@@ -1,6 +1,6 @@
 [package]
 name = "zenlo-desktop"
-version = "0.1.0"
+version = "2.0.0"
 description = "ZENLO — a calm, local-first memory for your software project."
 authors = ["Mayank Bajaj (Diet-Coke-Viber)"]
 edition = "2021"
