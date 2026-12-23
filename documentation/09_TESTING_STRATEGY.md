@@ -626,10 +626,11 @@ node scripts\browser_offline_check.mjs <export.html>                            
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify_foundation.ps1
 ```
 
-Recorded: **156 passed + 1 skipped** on CPython 3.13.14 and CPython 3.12.10 (2026-11-26); CI mode
-**155 passed**; Ruff + format clean; Pyright 0 errors; validator 108 checks. Batch 3A adds
-`tests/test_reliability.py` (14), `tests/test_scale.py` (1), `tests/test_browser_offline.py` (1),
-2 export-limit tests, reproducible `scripts/generate_scale_fixture.py` + `scripts/benchmark_scale.py`.
+In this repository snapshot the test tree is smaller than the full strategy below describes: the
+reliability, scale, browser-offline suites and the `scripts/` helpers (`generate_scale_fixture.py`,
+`benchmark_scale.py`, `browser_offline_check.mjs`, `verify_foundation.ps1`) are **not included**.
+No pass count is claimed for them here. The suite that is included passes on CPython 3.12.10;
+run `.\.venv\Scripts\python -m pytest` for the current number (never hard-code it in a claim).
 
 ### New categories now exercised
 
@@ -646,8 +647,9 @@ Recorded: **156 passed + 1 skipped** on CPython 3.13.14 and CPython 3.12.10 (202
 - **Migration rehearsal**: current v1 reopen + checksum; temporary ordered **v1→v2**; applied
   checksum; failure rollback; interruption rollback; reopen; **restore from pre-migration backup**;
   integrity; `SCHEMA_VERSION`/`user_version`. (No shipped v2.)
-- **Scale** (`test_scale.py`, `scripts/benchmark_scale.py`): deterministic 500/1,000/2,000; real
-  measured; exact storage; integrity after scan/export; `.zenlo/` ≤ cap; 3 repeats; not golden.
+- **Scale** (`test_scale.py`, `scripts/benchmark_scale.py`): the intended design (deterministic
+  500/1,000/2,000; exact storage; integrity after scan/export; `.zenlo/` ≤ cap; not golden) - not
+  included in this repository.
 - **Real offline browser** (`test_browser_offline.py`, `scripts/browser_offline_check.mjs`): real
   headless Chrome/Edge via DevTools protocol; `file://`; `Network.emulateNetworkConditions`
   offline; remote blocked; render/search/select/details/pan/zoom; CSP; no external assets; no
@@ -655,9 +657,9 @@ Recorded: **156 passed + 1 skipped** on CPython 3.13.14 and CPython 3.12.10 (202
   npm; no permanent external runtime dependency**. Verified 68-node + **2,000-file 20,519-node /
   17.1 MB**. Chrome 158.0.8127.37. Skips recorded if no Node/Chrome.
 - **Python 3.12 + 3.13**: CPython 3.12.10 + 3.13.14; `requires-python>=3.12`.
-- **CI** (`.github/workflows/ci.yml`): Windows + Ubuntu × 3.12 + 3.13; tests `-m "not browser and
-  not scale"`, Ruff, Pyright, storage/independence/windows foundation; **no new dependencies**.
-  **Remote execution not performed; Linux not executed locally.** Windows executed locally.
+- **CI**: the intended matrix is Windows + Ubuntu × 3.12 + 3.13, but **no CI workflow is included in
+  this repository**; **remote execution was not performed and Linux was not executed**. Windows
+  was executed locally.
 
 ### Still NOT covered (honest)
 

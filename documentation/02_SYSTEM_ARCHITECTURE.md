@@ -736,15 +736,16 @@ without expanding scope or breaking independence/cap/offline rules:
   transactional; **automatic verified pre-migration backup**; **restore-from-backup**; rehearsal
   tests. No schema change (v1). **Schema migrations are reversible only via backup** — restore is
   manual.
-- **Crash recovery demonstrated** by `tests/test_reliability.py` + documented recovery procedure.
-- **CI**: Windows + Ubuntu × Python 3.12 + 3.13 (`.github/workflows/ci.yml`); **local Windows
-  verified on 3.12.10 + 3.13.14; remote CI + Linux not executed**. No new dependency.
-- **Measured scale**: 500/1,000/2,000 reproducible fixtures; see `documentation/06` + benchmark
-  report. Offline HTML export bounded (`MAX_EXPORT_NODES`, `MAX_EXPORT_BYTES`); **real offline
-  browser verified at 2,000 files**.
+- **Crash safety**: the recovery procedure is documented; the reliability suite is not included in
+  this repository, so its result cannot be re-verified here.
+- **CI**: no CI workflow is present in this repository; **remote CI and Linux were not executed**.
+  Local Windows verification: the test suite that exists here passes on Python 3.12.10.
+- **Scale**: the reproducible fixtures and benchmark scripts are not included in this repository,
+  so no scale number is claimed here. Offline HTML export is bounded (`MAX_EXPORT_NODES`,
+  `MAX_EXPORT_BYTES`, tested).
 - **Graphify independence** unchanged: no runtime dep; `research/upstream_staging/` excluded;
   no `graphify` imports/shell-outs; preserved research copy untouched.
-- **Git**: `git init`; improved `.gitignore`; **baseline commit pending explicit approval**.
+- **Git**: repository initialized and committed (baseline history exists on `main`).
 
 Acceptance items above are progressed but the phase is **not** marked complete; product-owner
 review is required.

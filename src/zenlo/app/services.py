@@ -1776,8 +1776,9 @@ def verify_edit(
     """After an edit: what changed, which old symbols vanished, who still calls them.
 
     Re-parses changed files from disk (read-only) and compares their symbols with
-    the index. Signature/arity changes are NOT claimed - there is no stored
-    signature baseline; only removed/renamed symbols and caller evidence.
+    the index: removed/renamed symbols and changed parameter counts (arity and
+    required arity, from the stored entity metadata) are reported with the
+    callers still pointing at them. Full signatures are not compared.
     """
     fresh = project_freshness(context)
     report = what_changed(context, limit=limit)
