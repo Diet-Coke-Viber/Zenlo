@@ -488,6 +488,16 @@ imports, calls and project memory such as requirements, decisions and tasks).
 To answer "is a ZENLO memory map present?", check that
 `{db}` exists (it does if this file is installed).
 
+## Suggested flow
+
+1. `brief` - context for the task (MCP), or `{command} query search "text" --project {project}`.
+2. `read_symbol` - read the exact code (MCP), or `{command} query node <id> --project {project}`.
+3. `impact` / `plan_edit` - what depends on it (MCP), or `{command} query plan <symbol> --project {project}`.
+4. Edit with your own tools - ZENLO never edits code.
+5. `verify_edit` - check the edit (MCP), or `{command} doctor --project {project}`.
+6. `propose_memory` - record the finding (MCP); correct it with `update_memory`,
+   dispute it with `dispute_memory`.
+
 ## How to query it (read-only)
 
 Run the command and add a subcommand, always with `--json`:

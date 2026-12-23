@@ -259,8 +259,16 @@ def _edge_brief(edge: Any) -> dict[str, Any]:
 class Tools:
     """Fixed read-only queries bound to one read-only project context."""
 
-    def __init__(self, context: ProjectContext, *, refresh_on_call: bool = True) -> None:
+    def __init__(
+        self,
+        context: ProjectContext,
+        *,
+        refresh_on_call: bool = True,
+        all_tools: bool = False,
+    ) -> None:
         self.context = context
+        # False keeps tools/list to DEFAULT_TOOL_NAMES; hidden tools still work.
+        self.all_tools = all_tools
         # Per-session freshness cache (an object with a lifecycle, not a
         # module global): hashing every file on every call would be wasteful.
         self._freshness: tuple[float, dict[str, Any]] | None = None
@@ -703,12 +711,18 @@ _LIMIT = {
 TOOL_SPECS: tuple[dict[str, Any], ...] = (
     {
         "name": "project_summary",
-        "description": "Project name, graph counts and memory counts. Start here.",
+        "description": (
+            "Project name, graph counts and memory counts. Use it first to see what this "
+            "project holds."
+        ),
         "inputSchema": _object_schema(),
     },
     {
         "name": "search",
-        "description": "Full-text search over node labels, ids, files and modules.",
+        "description": (
+            "Full-text search over node labels, ids, files and modules. Use it when you "
+            "know part of a name, path or text."
+        ),
         "inputSchema": _object_schema(
             {
                 "query": {"type": "string", "minLength": 1, "description": "Search text"},
@@ -719,12 +733,18 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "node",
-        "description": "One node with its incoming and outgoing relationships.",
+        "description": (
+            "One node with its incoming and outgoing relationships. Use it when you have "
+            "an id and need its edges."
+        ),
         "inputSchema": _object_schema({"id": _ID, "name": _NAME}),
     },
     {
         "name": "neighbors",
-        "description": "Traverse around a node (depth 1-3), optionally filtered by edge kinds.",
+        "description": (
+            "Traverse around a node (depth 1-3), optionally filtered by edge kinds. Use it "
+            "when you need what is near a node."
+        ),
         "inputSchema": _object_schema(
             {
                 "id": _ID,
@@ -736,12 +756,15 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "connected",
-        "description": "All relationships connected to a node.",
+        "description": "All relationships connected to a node. Use it when you need every edge of one node.",
         "inputSchema": _object_schema({"id": _ID, "name": _NAME, "limit": _LIMIT}),
     },
     {
         "name": "subgraph",
-        "description": "Compact JSON slice of the memory map around a node, bounded for prompts.",
+        "description": (
+            "Compact JSON slice of the memory map around a node, bounded for prompts. Use it "
+            "when you need a small map slice for a prompt."
+        ),
         "inputSchema": _object_schema(
             {
                 "id": _ID,
@@ -752,12 +775,18 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "importers",
-        "description": "Files that import a project file (impact before editing).",
+        "description": (
+            "Files that import a project file. Use it before editing a file to see who "
+            "depends on it."
+        ),
         "inputSchema": _object_schema({"path": {"type": "string"}, "limit": _LIMIT}, ("path",)),
     },
     {
         "name": "symbols",
-        "description": "Find classes/functions/methods by name or kind.",
+        "description": (
+            "Find classes/functions/methods by name or kind. Use it when you know a name "
+            "but not its id."
+        ),
         "inputSchema": _object_schema(
             {
                 "name": {"type": "string"},
@@ -768,27 +797,39 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "files",
-        "description": "List indexed files, optionally filtered by path pattern.",
+        "description": (
+            "List indexed files, optionally filtered by path pattern. Use it to find files "
+            "by path."
+        ),
         "inputSchema": _object_schema({"pattern": {"type": "string"}}),
     },
     {
         "name": "unresolved_imports",
-        "description": "Imports that could not be resolved to project files.",
+        "description": (
+            "Imports that could not be resolved to project files. Use it when an import "
+            "looks wrong or a module seems missing."
+        ),
         "inputSchema": _object_schema({"limit": _LIMIT}),
     },
     {
         "name": "callers",
-        "description": "Call sites that call a symbol name.",
+        "description": (
+            "Call sites that call a symbol name. Use it before editing a symbol to see who "
+            "calls it."
+        ),
         "inputSchema": _object_schema({"name": {"type": "string"}, "limit": _LIMIT}, ("name",)),
     },
     {
         "name": "callees",
-        "description": "Symbols called by a symbol name.",
+        "description": "Symbols called by a symbol name. Use it to see what a symbol depends on.",
         "inputSchema": _object_schema({"name": {"type": "string"}, "limit": _LIMIT}, ("name",)),
     },
     {
         "name": "read_symbol",
-        "description": "Exact source lines for one node with line numbers, signature and docstring.",
+        "description": (
+            "Exact source lines for one node with line numbers, signature and docstring. Use "
+            "it when you need the exact code of one node."
+        ),
         "inputSchema": _object_schema(
             {
                 "id": _ID,
@@ -800,7 +841,10 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "impact",
-        "description": "What could break if a node changes: ranked transitive dependents, tests and linked memory.",
+        "description": (
+            "What could break if a node changes: ranked transitive dependents, tests and "
+            "linked memory. Use it before changing a node."
+        ),
         "inputSchema": _object_schema(
             {
                 "id": _ID,
@@ -812,7 +856,10 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "brief",
-        "description": "One-call context pack for a plain-English task: the most relevant symbols with location, signature and callers.",
+        "description": (
+            "One-call context pack for a plain-English task: the most relevant symbols with "
+            "location, signature and callers. Use it first when you start a task."
+        ),
         "inputSchema": _object_schema(
             {
                 "task": {"type": "string", "minLength": 1},
@@ -823,51 +870,73 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "hotspots",
-        "description": "Most depended-on nodes, flagged when no test file imports them (risky spots).",
+        "description": (
+            "Most depended-on nodes, flagged when no test file imports them (risky spots). "
+            "Use it when deciding where to look first."
+        ),
         "inputSchema": _object_schema({"limit": _LIMIT}),
     },
     {
         "name": "what_changed",
-        "description": "Files changed since the last scan, the callers they may have broken, and tests to run.",
+        "description": (
+            "Files changed since the last scan, the callers they may have broken, and tests "
+            "to run. Use it after edits to see what may have broken."
+        ),
         "inputSchema": _object_schema({"limit": _LIMIT}),
     },
     {
         "name": "requirements",
-        "description": "Project requirements, optionally by status.",
+        "description": (
+            "Project requirements, optionally by status. Use it when reviewing what the "
+            "project must do."
+        ),
         "inputSchema": _object_schema({"status": {"type": "string"}}),
     },
     {
         "name": "decisions",
-        "description": "Recorded project decisions.",
+        "description": "Recorded project decisions. Use it when you need why something was decided.",
         "inputSchema": _object_schema(),
     },
     {
         "name": "tasks",
-        "description": "Project tasks, optionally by status or approval (e.g. unconfirmed items).",
+        "description": (
+            "Project tasks, optionally by status or approval (e.g. unconfirmed items). Use it "
+            "when picking up work."
+        ),
         "inputSchema": _object_schema(
             {"status": {"type": "string"}, "approval": {"type": "string"}}
         ),
     },
     {
         "name": "memory_record",
-        "description": "One memory record with relations, linked code and history.",
+        "description": (
+            "One memory record with relations, linked code and history. Use it when you have "
+            "a memory id and need everything about it."
+        ),
         "inputSchema": _object_schema({"id": {"type": "string"}}, ("id",)),
     },
     {
         "name": "code_for_memory",
-        "description": "Code nodes linked from a memory record.",
+        "description": (
+            "Code nodes linked from a memory record. Use it to jump from a note to the code "
+            "it describes."
+        ),
         "inputSchema": _object_schema({"id": {"type": "string"}}, ("id",)),
     },
     {
         "name": "memory_for_code",
-        "description": "Memory records linked to a code node (exact id or plain name).",
+        "description": (
+            "Memory records linked to a code node (exact id or plain name). Use it to see the "
+            "notes attached to code."
+        ),
         "inputSchema": _object_schema({"code_id": _ID, "id": _ID, "name": _NAME}),
     },
     {
         "name": "architecture_overview",
         "description": (
             "Architecture gist from the graph: subsystems, dependency direction, entry "
-            "points, god nodes and cycles. Every row cites stored node ids."
+            "points, god nodes and cycles. Every row cites stored node ids. Use it to "
+            "understand a new codebase."
         ),
         "inputSchema": _object_schema(),
     },
@@ -875,13 +944,17 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "name": "architecture_checks",
         "description": (
             "Wiring warnings: import cycles, bidirectional dependencies, god nodes, and "
-            "layer violations when a layer order is supplied."
+            "layer violations when a layer order is supplied. Use it before committing "
+            "structural changes."
         ),
         "inputSchema": _object_schema({"layers": {"type": "array", "items": {"type": "string"}}}),
     },
     {
         "name": "path",
-        "description": "Shortest dependency path between two nodes (plain names accepted).",
+        "description": (
+            "Shortest dependency path between two nodes (plain names accepted). Use it to see "
+            "how one place reaches another."
+        ),
         "inputSchema": _object_schema(
             {
                 "from": {"type": "string"},
@@ -894,7 +967,10 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "trace",
-        "description": "Bounded outgoing call/import tree from an entry point (cycle-safe).",
+        "description": (
+            "Bounded outgoing call/import tree from an entry point (cycle-safe). Use it to "
+            "follow execution from an entry point."
+        ),
         "inputSchema": _object_schema(
             {
                 "entry": {"type": "string"},
@@ -909,7 +985,7 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "description": (
             "Read-only checklist before changing a symbol: signature, caller and dependent facts, "
             "function-level callers, owner files, detected test files, linked memory, edit order and "
-            "map freshness."
+            "map freshness. Use it before changing a symbol."
         ),
         "inputSchema": _object_schema(
             {
@@ -925,7 +1001,7 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "description": (
             "Read-only check after an edit: changed files/symbols, symbols removed or renamed "
             "since the last scan, callers still pointing at them, tests to run. Signature changes "
-            "are explicitly not claimed."
+            "are explicitly not claimed. Use it right after an edit."
         ),
         "inputSchema": _object_schema({"id": _ID, "name": _NAME, "limit": _LIMIT}),
     },
@@ -934,7 +1010,7 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "description": (
             "What the next session needs: map freshness, open/blocked tasks, active "
             "requirements, recent decisions, unconfirmed items, changed files, tests and "
-            "next steps, fitted to max_tokens."
+            "next steps, fitted to max_tokens. Use it at the start or end of a session."
         ),
         "inputSchema": _object_schema(),
     },
@@ -942,7 +1018,8 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "name": "branch_plan",
         "description": (
             "Propose branch names, commit groupings, affected tests and linked memory from "
-            "the change set. It never runs git; it only proposes."
+            "the change set. It never runs git; it only proposes. Use it before committing a "
+            "change set."
         ),
         "inputSchema": _object_schema({"paths": {"type": "array", "items": {"type": "string"}}}),
     },
@@ -950,7 +1027,8 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "name": "controls",
         "description": (
             "Control center: every manual ZENLO action (rescan, watch, git hooks, "
-            "doctor, memory review, AI-tool setup) with the command to run."
+            "doctor, memory review, AI-tool setup) with the command to run. Use it to find "
+            "the command for a manual action."
         ),
         "inputSchema": _object_schema({"verbose": {"type": "boolean"}}),
     },
@@ -958,7 +1036,8 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "name": "propose_memory",
         "description": (
             "Record an AI finding: an INFERRED memory item labelled 'AI finding', usable at "
-            "once (only the user can confirm, reject or delete memory)."
+            "once (only the user can confirm, reject or delete memory). Use it when you learn "
+            "something worth keeping."
         ),
         "inputSchema": _object_schema(
             {
@@ -977,7 +1056,8 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "name": "update_memory",
         "description": (
             "Correct an unconfirmed AI finding (title, description or status) with a reason. "
-            "A user-confirmed item is refused: use dispute_memory for those."
+            "A user-confirmed item is refused: use dispute_memory for those. Use it when a "
+            "finding needs correcting."
         ),
         "inputSchema": _object_schema(
             {
@@ -994,7 +1074,8 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "name": "dispute_memory",
         "description": (
             "Record why a memory item (even one confirmed by the user) should not be "
-            "trusted, with a reason; the dispute is kept in its evidence."
+            "trusted, with a reason; the dispute is kept in its evidence. Use it when you "
+            "disagree with an item."
         ),
         "inputSchema": _object_schema(
             {"id": _ID, "reason": {"type": "string", "minLength": 1}},
@@ -1008,6 +1089,19 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
 # annotations are non-read-only. User-only decisions (approve/reject/delete)
 # stay in the CLI.
 WRITE_TOOLS = ("propose_memory", "update_memory", "dispute_memory")
+
+# The simple entry point: the eight tools an agent needs for the normal flow.
+# Everything else stays registered and callable; `zenlo mcp --all-tools` lists it.
+DEFAULT_TOOL_NAMES = (
+    "brief",
+    "read_symbol",
+    "impact",
+    "verify_edit",
+    "search",
+    "propose_memory",
+    "update_memory",
+    "dispute_memory",
+)
 
 
 _READ_ONLY_ANNOTATIONS = {
@@ -1145,7 +1239,17 @@ class Server:
         if method == "ping":
             return _result(message_id, {})
         if method == "tools/list":
-            return _result(message_id, {"tools": list(TOOL_SPECS)})
+            if self.tools.all_tools:
+                specs = TOOL_SPECS
+            else:
+                order = {name: index for index, name in enumerate(DEFAULT_TOOL_NAMES)}
+                specs = tuple(
+                    sorted(
+                        (spec for spec in TOOL_SPECS if spec["name"] in order),
+                        key=lambda spec: order[spec["name"]],
+                    )
+                )
+            return _result(message_id, {"tools": list(specs)})
         if method == "tools/call":
             return self._call_tool(message)
         if method == "resources/list":
@@ -1173,17 +1277,21 @@ def serve_stdio(
     stdin: TextIO | None = None,
     stdout: TextIO | None = None,
     refresh_on_call: bool = True,
+    all_tools: bool = False,
 ) -> int:
     """Serve MCP over stdio for one project until stdin closes.
 
     ``refresh_on_call`` (default on, D-059) rescans incrementally before a
     read-only tool answers if the map is stale; ``--no-refresh`` disables it.
+    ``all_tools`` lists every registered tool instead of the eight entry tools.
     """
     source = stdin if stdin is not None else sys.stdin
     sink = stdout if stdout is not None else sys.stdout
     context = open_project(project, read_only=True)
     try:
-        server = Server(Tools(context, refresh_on_call=refresh_on_call), sink)
+        server = Server(
+            Tools(context, refresh_on_call=refresh_on_call, all_tools=all_tools), sink
+        )
         for line in source:
             line = line.strip()
             if not line:

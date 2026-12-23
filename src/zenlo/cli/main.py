@@ -561,6 +561,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="do not rescan changed files before answering (the map may be stale)",
     )
     mcp_parser.add_argument(
+        "--all-tools",
+        action="store_true",
+        help="list every registered MCP tool (default: the eight entry tools)",
+    )
+    mcp_parser.add_argument(
         "--print-config",
         nargs="?",
         const="all",
@@ -1663,7 +1668,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 0
             from zenlo.interfaces.mcp import serve_stdio
 
-            return serve_stdio(args.project, refresh_on_call=not args.no_refresh)
+            return serve_stdio(
+                args.project, refresh_on_call=not args.no_refresh, all_tools=args.all_tools
+            )
         if args.command == "doctor":
             from zenlo.app.services import project_doctor
 
