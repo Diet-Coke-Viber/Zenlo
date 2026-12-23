@@ -132,6 +132,7 @@ footer #status { font-variant-numeric: tabular-nums; }
     <button id="zoom-out" type="button" title="Zoom out" aria-label="Zoom out">-</button>
     <button id="zoom-in" type="button" title="Zoom in" aria-label="Zoom in">+</button>
     <button id="cross-links" type="button" title="Show all cross-file and memory links (imports, calls, memory)" aria-label="Show all cross-file and memory links" aria-pressed="false">Links</button>
+    <button id="neighbors-only" type="button" title="Show neighbors only: hide everything except the selected node and its direct neighbors" aria-label="Show neighbors only" aria-pressed="false">Neighbors only</button>
     <button id="fit" type="button" title="Fit graph" aria-label="Fit graph">Fit</button>
     <button id="reset" type="button" title="Reset view" aria-label="Reset view">Reset</button>
   </div>
@@ -158,6 +159,11 @@ footer #status { font-variant-numeric: tabular-nums; }
         <dt>Incoming</dt><dd id="detail-in"></dd>
         <dt>Outgoing</dt><dd id="detail-out"></dd>
       </dl>
+      <h4>File state</h4><div id="detail-file-state" class="muted"></div>
+      <h4>Uses</h4><div id="detail-uses" class="links"></div>
+      <h4>Used by</h4><div id="detail-used-by" class="links"></div>
+      <h4>Detected tests</h4><div id="detail-tests" class="links"></div>
+      <h4>Notes</h4><div id="detail-notes" class="links"></div>
       <h4>Metadata</h4><pre id="detail-metadata"></pre><h4>Relationships</h4><div id="detail-links" class="links"></div>
     </div>
     </div>
@@ -214,6 +220,11 @@ footer #status { font-variant-numeric: tabular-nums; }
   var detailOut = document.getElementById("detail-out");
   var detailMetadata = document.getElementById("detail-metadata");
   var detailLinks = document.getElementById("detail-links");
+  var detailFileState = document.getElementById("detail-file-state");
+  var detailUses = document.getElementById("detail-uses");
+  var detailUsedBy = document.getElementById("detail-used-by");
+  var detailTests = document.getElementById("detail-tests");
+  var detailNotes = document.getElementById("detail-notes");
   var searchInput = document.getElementById("search");
   var searchCount = document.getElementById("search-count");
   var status = document.getElementById("status");
@@ -345,7 +356,15 @@ footer #status { font-variant-numeric: tabular-nums; }
   var drawQueued = false;
   function scheduleDraw() { if (drawQueued) { return; } drawQueued = true; window.requestAnimationFrame(function () { drawQueued = false; draw(); }); }
 
+  var neighborsOnly = false;
+  function isDirectNeighbor(id) {
+    if (id === selectedId) { return true; }
+    var found = false;
+    (adjacency.get(selectedId) || []).forEach(function (e) { if (e.source === id || e.target === id) { found = true; } });
+    return found;
+  }
   function nodeHidden(node) {
+    if (neighborsOnly && selectedId && !isDirectNeighbor(node.id)) { return true; }
     if (collapsed.size) { var key = node.cluster || "__root__"; if (collapsed.has(key)) { return node.kind !== "file"; } }
     return false;
   }
@@ -656,8 +675,43 @@ footer #status { font-variant-numeric: tabular-nums; }
     return null;
   }
 
+  var MEMORY_NODE_KINDS = { requirement: 1, decision: 1, constraint: 1, task: 1, verification: 1 };
+  // Same rules as the engine's _looks_like_test, kept local: the viewer is offline.
+  var TEST_DIRS = { tests: 1, test: 1, __tests__: 1 };
+  var TEST_NAME = /^test_.+\\.py$$|_test\\.(py|go)$$|\\.(test|spec)\\.(js|jsx|ts|tsx|mjs|cjs)$$|(Test|Tests|IT)\\.java$$/;
+  function isTestPath(path) {
+    if (!path) { return false; }
+    var parts = String(path).replace(/\\\\/g, "/").split("/");
+    for (var i = 0; i < parts.length - 1; i += 1) { if (TEST_DIRS[parts[i].toLowerCase()]) { return true; } }
+    return TEST_NAME.test(parts[parts.length - 1]);
+  }
+  function noteLabel(meta) {
+    if (!meta) { return "unconfirmed"; }
+    if (meta.approval === "approved") { return "confirmed by user"; }
+    if (meta.approval === "rejected") { return "rejected"; }
+    if (meta.origin === "INFERRED") { return "AI finding"; }
+    return "unconfirmed";
+  }
+  // All project text goes in as text nodes (never innerHTML), so labels can
+  // never become markup.
+  function addLine(container, text, tagText) {
+    var row = document.createElement("div");
+    if (tagText) { var tag = document.createElement("span"); tag.className = "kind"; tag.textContent = tagText + " "; row.appendChild(tag); }
+    row.appendChild(document.createTextNode(text));
+    container.appendChild(row);
+  }
+  function addLink(container, id, text) {
+    var button = document.createElement("button"); button.type = "button"; button.className = "link";
+    button.appendChild(document.createTextNode(text));
+    button.addEventListener("click", function () { selectNode(id, true); });
+    container.appendChild(button);
+  }
+
   function renderDetails() {
     detailLinks.replaceChildren();
+    detailUses.replaceChildren(); detailUsedBy.replaceChildren();
+    detailTests.replaceChildren(); detailNotes.replaceChildren();
+    detailFileState.textContent = "-";
     // Selection wins; with nothing selected, hovering previews that node.
     var shownId = selectedId || hoveredId;
     if (!shownId || !nodeById.has(shownId)) { detailsEmpty.hidden = false; detailsBody.hidden = true; detailTitle.textContent = "Details"; return; }
@@ -674,6 +728,33 @@ footer #status { font-variant-numeric: tabular-nums; }
       detailFacts.textContent = mem + "  |  degree " + (node.degree || 0) + "  |  in " + incoming + " / out " + outgoing;
     }
     detailMetadata.textContent = JSON.stringify(node.metadata || {}, null, 2);
+    // Node view: file state, what it uses / is used by, detected tests and notes.
+    var fileNode = node.file ? nodeById.get("file:" + node.file) : null;
+    if (fileNode && fileNode.metadata) {
+      var parseStatus = fileNode.metadata.parse_status || "ok";
+      detailFileState.textContent = parseStatus === "ok" ? "file parsed completely" : "file is partial (" + parseStatus + ")";
+    } else if (node.file) { detailFileState.textContent = "file not in the map"; }
+    var seenTests = {};
+    linked.forEach(function (edge) {
+      var outgoing = edge.source === node.id;
+      var otherId = outgoing ? edge.target : edge.source;
+      var other = nodeById.get(otherId);
+      if (!other) { return; }
+      if (outgoing) { addLink(detailUses, otherId, edge.kind + " -> " + other.label); }
+      else {
+        addLink(detailUsedBy, otherId, edge.kind + " <- " + other.label);
+        if (isTestPath(other.file) && !seenTests[other.file]) { seenTests[other.file] = 1; addLine(detailTests, other.file); }
+      }
+      if (MEMORY_NODE_KINDS[other.kind] && other.metadata) {
+        var noteMeta = other.metadata;
+        addLine(detailNotes, (noteMeta.status || "-") + " | " + noteLabel(noteMeta) + (noteMeta.outdated ? " | OUTDATED: linked code changed" : ""), other.kind);
+      }
+    });
+    if (isTestPath(node.file) && !seenTests[node.file]) { addLine(detailTests, node.file); }
+    if (!detailUses.childNodes.length) { addLine(detailUses, "nothing in the map"); }
+    if (!detailUsedBy.childNodes.length) { addLine(detailUsedBy, "nothing in the map"); }
+    if (!detailTests.childNodes.length) { addLine(detailTests, "no test file detected"); }
+    if (!detailNotes.childNodes.length) { addLine(detailNotes, "no notes linked"); }
     if (!linked.length) { var empty = document.createElement("div"); empty.className = "muted"; empty.textContent = "No relationships."; detailLinks.appendChild(empty); return; }
     linked.slice().sort(function (a, b) { return (a.kind + a.source + a.target).localeCompare(b.kind + b.source + b.target); }).forEach(function (edge) { var otherId = edge.source === node.id ? edge.target : edge.source; var other = nodeById.get(otherId); if (!other) { return; } var button = document.createElement("button"); button.type = "button"; button.className = "link"; var kind = document.createElement("span"); kind.className = "kind"; kind.textContent = edge.kind + (edge.source === node.id ? " ->" : " <-"); button.appendChild(kind); button.appendChild(document.createTextNode(other.label)); button.addEventListener("click", function () { selectNode(otherId, true); }); detailLinks.appendChild(button); });
   }
@@ -706,6 +787,7 @@ footer #status { font-variant-numeric: tabular-nums; }
   document.getElementById("reset").addEventListener("click", resetView);
   viewStyle.addEventListener("change", function () { style = viewStyle.value === "classic" ? "classic" : (viewStyle.value === "v4" ? "v4" : (viewStyle.value === "organic" ? "organic" : "connectome")); applyLayout(); legendEl.setAttribute("data-style", style); renderClusters(); home(); });
   document.getElementById("cross-links").addEventListener("click", function () { showCrossLinks = !showCrossLinks; this.setAttribute("aria-pressed", showCrossLinks ? "true" : "false"); draw(); });
+  document.getElementById("neighbors-only").addEventListener("click", function () { neighborsOnly = !neighborsOnly; this.setAttribute("aria-pressed", neighborsOnly ? "true" : "false"); draw(); });
   searchInput.addEventListener("input", runSearch);
   searchInput.addEventListener("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); focusNextMatch(); } if (event.key === "Escape") { searchInput.value = ""; runSearch(); } });
 

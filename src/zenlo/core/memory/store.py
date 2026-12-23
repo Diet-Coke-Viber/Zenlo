@@ -948,15 +948,25 @@ def rebuild_memory_graph(connection: sqlite3.Connection) -> int:
         for row in connection.execute("SELECT public_id, id FROM graph_nodes").fetchall()
     }
     rows = connection.execute("SELECT * FROM memory_items ORDER BY public_id").fetchall()
+    file_hashes = {
+        str(file_row["path"]): str(file_row["content_hash"])
+        for file_row in connection.execute("SELECT path, content_hash FROM files").fetchall()
+    }
     for row in rows:
         item = _row_item(row)
         origin = GRAPH_ORIGIN[item["origin"]]
         verification = GRAPH_VERIFICATION[item["approval"]]
+        stored_hashes = (item["evidence"] or {}).get("code_hashes") or {}
+        outdated = bool(stored_hashes) and any(
+            file_hashes.get(str(path)) != str(hashed) for path, hashed in stored_hashes.items()
+        )
         metadata: dict[str, Any] = {
             "memory": True,
             "memory_kind": item["kind"],
             "status": item["status"],
             "approval": item["approval"],
+            "label": item["label"],
+            "outdated": outdated,
             "origin": item["origin"],
             "priority": item["priority"],
             "result": item["result"],
