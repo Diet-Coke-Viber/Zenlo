@@ -20,6 +20,7 @@ import {
   addProject,
   connectAiTools,
   getMapUrl,
+  getStatus,
   listProjects,
   removeProject,
   scanProject,
@@ -47,6 +48,7 @@ export default function App() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastIdRef = useRef(0);
   const busyRef = useRef(false);
+  const pollErrorLoggedRef = useRef(false);
 
   useEffect(() => {
     busyRef.current = busy;
@@ -189,26 +191,30 @@ export default function App() {
     }
   };
 
-  // Auto-refresh: poll the selected project's index freshness every 20 s and
-  // rescan incrementally in the background when files changed on disk. The
-  // map iframe only reloads as part of that rescan (via refreshList), never
-  // on a plain poll. Transient poll failures stay quiet.
+  // Auto-refresh: poll the selected project's live index freshness every
+  // 20 s and rescan incrementally in the background when files changed on
+  // disk. The map iframe only reloads as part of that rescan (via
+  // refreshList), never on a plain poll. A poll failure is logged once per
+  // run of consecutive failures (pollErrorLoggedRef resets on success).
   useEffect(() => {
     if (!selectedPath) return;
     const timer = window.setInterval(async () => {
       if (document.hidden || busyRef.current) return;
       try {
-        const list = await listProjects();
-        const record = list.find((p) => p.path === selectedPath);
-        const index = record?.status?.index as { up_to_date?: boolean } | undefined;
-        if (!record || !index || index.up_to_date !== false || busyRef.current) return;
+        const status = await getStatus(selectedPath);
+        pollErrorLoggedRef.current = false;
+        const index = status.index as { up_to_date?: boolean } | undefined;
+        if (!index || index.up_to_date !== false || busyRef.current) return;
         busyRef.current = true;
         setBusy(true);
         const scanned = await scanProject(selectedPath, false);
         log(`Auto-refreshed ${scanned.name} (files changed on disk).`);
         await refreshList(scanned.path);
-      } catch {
-        // Polling stays quiet; the manual Rescan button reports failures.
+      } catch (e) {
+        if (!pollErrorLoggedRef.current) {
+          pollErrorLoggedRef.current = true;
+          log(`Auto-refresh check failed: ${String(e)}`, true);
+        }
       } finally {
         busyRef.current = false;
         setBusy(false);

@@ -297,6 +297,20 @@ async fn connect_ai_tools(app: tauri::AppHandle, path: String) -> Result<Value, 
     .map_err(|e| e.to_string())?
 }
 
+/// Live status from the engine (`zenlo status --json`), so the auto-refresh
+/// poll sees current on-disk freshness instead of the status saved in the
+/// registry at the last scan.
+#[tauri::command]
+async fn project_status(app: tauri::AppHandle, path: String) -> Result<Value, String> {
+    let data = app_data_dir(&app)?;
+    if !load_registry(&data).iter().any(|r| r.path == path) {
+        return Err("project is not in the list".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || run_engine(&["status", &path, "--json"]))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn remove_project(
     app: tauri::AppHandle,
@@ -385,6 +399,7 @@ pub fn run() {
             add_project,
             scan_project,
             connect_ai_tools,
+            project_status,
             remove_project,
             map_file_path
         ])

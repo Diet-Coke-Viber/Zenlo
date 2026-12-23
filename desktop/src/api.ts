@@ -31,6 +31,10 @@ export function connectAiTools(path: string): Promise<Record<string, unknown>> {
   return invoke<Record<string, unknown>>("connect_ai_tools", { path });
 }
 
+export function getStatus(path: string): Promise<Record<string, unknown>> {
+  return invoke<Record<string, unknown>>("project_status", { path });
+}
+
 export function removeProject(path: string): Promise<ProjectRecord[]> {
   return invoke<ProjectRecord[]>("remove_project", { path });
 }
