@@ -185,6 +185,7 @@ class JSExtractor:
 
             if t == "call_expression":
                 callee = _child(node, "identifier")
+                member = None
                 if callee is None:
                     member = _child(node, "member_expression")
                     if member is not None:
@@ -215,12 +216,15 @@ class JSExtractor:
                         )
                         handled = True
                 if target and not handled and len(target) < 120:
+                    receiver = member.child_by_field_name("object") if member is not None else None
+                    member_call = receiver is not None and _text(source, receiver) != "this"
                     relations.append(
                         ParsedRelation(
                             "calls",
                             parent_index if parent_index is not None else -1,
                             target,
                             _span(node),
+                            via_attribute=member_call,
                         )
                     )
 

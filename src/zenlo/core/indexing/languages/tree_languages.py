@@ -193,9 +193,15 @@ class TreeLanguageExtractor:
             }:
                 if node.type == "call_expression":
                     func = node.child_by_field_name("function")
-                    target = _text(source, func).split(".")[-1] if func is not None else ""
+                    text = _text(source, func)
+                    target = text.split(".")[-1] if func is not None else ""
+                    if "." in text and text not in (f"this.{target}", f"self.{target}"):
+                        target = ""
                 elif node.type == "method_invocation":
                     target = _text(source, node.child_by_field_name("name"))
+                    obj = node.child_by_field_name("object")
+                    if obj is not None and _text(source, obj) != "this":
+                        target = ""
                 else:
                     target = ""
                 if target:

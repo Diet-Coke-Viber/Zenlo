@@ -858,7 +858,7 @@ class GraphWriter:
                                 target = pair[1]
                                 resolution = "resolved"
                                 cross_file = True
-                    if target is None and rel.target_name in name_nodes:
+                    if target is None and not rel.via_attribute and rel.target_name in name_nodes:
                         target = name_nodes[rel.target_name][1]
                         resolution = "resolved"
                     if target is None and rel.kind == "inherits":
@@ -881,6 +881,8 @@ class GraphWriter:
                                 resolution = "resolved"
                                 cross_file = True
                                 break
+                    if target is None and rel.via_attribute:
+                        continue
                     if target is None and rel.target_name in module_map:
                         target = module_node(
                             rel.target_name, internal_path=module_map[rel.target_name]
