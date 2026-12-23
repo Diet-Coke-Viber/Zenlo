@@ -83,13 +83,16 @@ def test_cli_mcp_accepts_all_tools():
 def test_body_lists_the_flow_first_with_real_cli_commands():
     body = _body(__import__("pathlib").Path("."), "zenlo")
     flow = body[body.index("## Suggested flow") : body.index("## How to query it")]
-    positions = [flow.index(step) for step in (
-        "brief",
-        "read_symbol",
-        "impact",
-        "verify_edit",
-        "propose_memory",
-    )]
+    positions = [
+        flow.index(step)
+        for step in (
+            "brief",
+            "read_symbol",
+            "impact",
+            "verify_edit",
+            "propose_memory",
+        )
+    ]
     assert positions == sorted(positions)
     # CLI commands that really exist (checked with zenlo query --help)
     assert "zenlo query search" in flow

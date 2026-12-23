@@ -30,9 +30,7 @@ def test_large_source_is_skipped_with_warning_and_hash_stored(tmp_path):
         assert row["parse_error"] == "skipped: larger than 2 MB"
         assert row["content_hash"], "the hash must be stored or the file looks changed forever"
         assert row["size_bytes"] > MAX_SOURCE_BYTES
-        huge = context.database.query(
-            "SELECT 1 FROM graph_nodes WHERE label LIKE 'huge%'"
-        )
+        huge = context.database.query("SELECT 1 FROM graph_nodes WHERE label LIKE 'huge%'")
         assert not huge, "the oversized file must not be parsed"
         assert _file_row(context, "small.py")["parse_status"] == "ok"
     finally:

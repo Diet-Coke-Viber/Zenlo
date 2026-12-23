@@ -23,11 +23,7 @@ MOD_PY = (
 
 HELPER_PY = "def util():\n    pass\n"
 
-APP_JS = (
-    "function run() {}\n"
-    "function bare() { run(); }\n"
-    "function lost() { missing(); }\n"
-)
+APP_JS = "function run() {}\nfunction bare() { run(); }\nfunction lost() { missing(); }\n"
 
 
 def _scan_project(tmp_path):
@@ -64,9 +60,7 @@ def test_every_call_edge_has_a_link(tmp_path):
         assert links[("sym:mod.py#start", "sym:helper.py#util")] == "import-matched"
         assert links[("sym:app.js#bare", "sym:app.js#run")] == "name-matched"
         unresolved = [
-            (source, target)
-            for (source, target), link in links.items()
-            if "missing" in target
+            (source, target) for (source, target), link in links.items() if "missing" in target
         ]
         assert unresolved and all(links[key] == "unresolved" for key in unresolved)
     finally:

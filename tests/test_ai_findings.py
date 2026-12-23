@@ -98,9 +98,7 @@ def test_update_requires_a_change_and_refuses_confirmed_items(tmp_path):
             tools.update_memory({"id": created["public_id"], "reason": "nothing"})
         memory_approve(context, created["public_id"])
         with pytest.raises(ValueError, match="dispute_memory"):
-            tools.update_memory(
-                {"id": created["public_id"], "reason": "try", "title": "changed"}
-            )
+            tools.update_memory({"id": created["public_id"], "reason": "try", "title": "changed"})
         disputed = tools.dispute_memory(
             {"id": created["public_id"], "reason": "the evidence is gone"}
         )

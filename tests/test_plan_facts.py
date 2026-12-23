@@ -4,14 +4,7 @@ from zenlo.app.services import plan_edit, query_hotspots, scan_project
 from zenlo.cli.main import main
 from zenlo.interfaces.mcp import TOOL_SPECS
 
-MOD_PY = (
-    "class A:\n"
-    "    def run(self):\n"
-    "        pass\n"
-    "\n"
-    "    def go(self):\n"
-    "        self.run()\n"
-)
+MOD_PY = "class A:\n    def run(self):\n        pass\n\n    def go(self):\n        self.run()\n"
 
 
 def _scanned_context(tmp_path):

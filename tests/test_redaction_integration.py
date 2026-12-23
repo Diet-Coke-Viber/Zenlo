@@ -17,9 +17,7 @@ def test_scan_todo_secret_not_stored_or_returned(tmp_path):
     )
     with initialize_project(tmp_path, name="t") as context:
         scan_project(context, full=True)
-        rows = context.database.query(
-            "SELECT title, description, evidence_json FROM memory_items"
-        )
+        rows = context.database.query("SELECT title, description, evidence_json FROM memory_items")
         assert rows, "the TODO marker should have created a draft task"
         for row in rows:
             stored = f"{row['title']}\n{row['description']}\n{row['evidence_json']}"

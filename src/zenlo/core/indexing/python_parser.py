@@ -488,7 +488,9 @@ class PythonExtractor:
                             owner = None
                             if key in ("self", "cls"):
                                 owner_index = entity_class.get(caller_index)
-                                owner = entities[owner_index].name if owner_index is not None else None
+                                owner = (
+                                    entities[owner_index].name if owner_index is not None else None
+                                )
                             elif key:
                                 # a variable with a known type, or ClassName.method()
                                 owner = (local_types or {}).get(key, key)
@@ -501,14 +503,18 @@ class PythonExtractor:
                                 candidates = [
                                     i
                                     for i in by_name.get(name, [])
-                                    if entities[i].parent_index is None
-                                    or entities[entities[i].parent_index].kind != "class"
+                                    if (parent := entities[i].parent_index) is None
+                                    or entities[parent].kind != "class"
                                 ]
                                 if len(candidates) == 1:
                                     resolved = candidates[0]
                         if resolved == caller_index:
                             resolved = None
-                    if resolved is None and import_index is None and (via_attribute or name not in alias_modules):
+                    if (
+                        resolved is None
+                        and import_index is None
+                        and (via_attribute or name not in alias_modules)
+                    ):
                         # unknown receiver or unknown name: do not invent a target
                         for child in node.named_children:
                             walk_calls(child, caller_index, local_types)

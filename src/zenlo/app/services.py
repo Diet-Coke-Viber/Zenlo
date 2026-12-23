@@ -2109,9 +2109,9 @@ def what_changed(context: ProjectContext, *, limit: int = 40) -> dict[str, Any]:
             symbols.append(record.public_id)
         for symbol in symbols[:8]:
             try:
-                rows = query_impact(
-                    context, symbol, depth=1, limit=20, with_blind_spots=False
-                )["affected"]
+                rows = query_impact(context, symbol, depth=1, limit=20, with_blind_spots=False)[
+                    "affected"
+                ]
             except QueryError:
                 continue
             for row in rows:
@@ -2122,9 +2122,7 @@ def what_changed(context: ProjectContext, *, limit: int = 40) -> dict[str, Any]:
                 affected.append({**row, "changed_symbol": symbol})
                 if _looks_like_test(row["file"]):
                     tests.add(row["file"])
-    affected.sort(
-        key=lambda row: (_LINK_RANK.get(row.get("link") or "", 4), row["hop"], row["id"])
-    )
+    affected.sort(key=lambda row: (_LINK_RANK.get(row.get("link") or "", 4), row["hop"], row["id"]))
     truncated = len(changed_files) > limit or len(affected) > limit * 3
     return {
         "index_complete": complete,
@@ -2251,6 +2249,7 @@ def brief_context(context: ProjectContext, task: str, *, max_symbols: int = 8) -
         scores[pid] += 3.0 * len(evidence)
         for word in evidence:
             matched.setdefault(pid, set()).add(f"docstring:{word}")
+
     # Linked notes: a note whose own words match the task pulls the code it is
     # linked to into the results. Note evidence alone is marked weak later.
     def note_terms(text: str) -> set[str]:

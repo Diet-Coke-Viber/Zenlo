@@ -67,10 +67,7 @@ def test_project_info_truncation_is_partial():
 def test_relation_limit_warns(tmp_path, monkeypatch):
     monkeypatch.setattr("zenlo.core.graph.writer.RELATION_LIMIT", 2)
     (tmp_path / "mod.py").write_text(
-        "def a():\n    pass\n\n"
-        "def b():\n    a()\n\n"
-        "def c():\n    a()\n\n"
-        "def d():\n    a()\n",
+        "def a():\n    pass\n\ndef b():\n    a()\n\ndef c():\n    a()\n\ndef d():\n    a()\n",
         encoding="utf-8",
     )
     with initialize_project(tmp_path, name="t") as context:

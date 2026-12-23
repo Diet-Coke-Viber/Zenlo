@@ -61,4 +61,4 @@ def test_poll_logs_only_first_failure_in_a_row():
     assert "Polling stays quiet" not in poll
     assert "pollErrorLoggedRef.current = false" in poll  # reset on success
     assert "if (!pollErrorLoggedRef.current)" in poll
-    assert 'log(`Auto-refresh check failed: ${String(e)}`, true);' in poll
+    assert "log(`Auto-refresh check failed: ${String(e)}`, true);" in poll

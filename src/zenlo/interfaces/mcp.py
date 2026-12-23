@@ -660,9 +660,7 @@ class Tools:
             item = _read(writable).require(item_id)
             evidence = dict(item.get("evidence") or {})
             evidence["disputes"] = [*evidence.get("disputes", []), {"by": "ai", "reason": reason}]
-            return memory_update(
-                writable, item_id, evidence=evidence, reason=reason, actor="ai"
-            )
+            return memory_update(writable, item_id, evidence=evidence, reason=reason, actor="ai")
 
 
 _MAX_TOKENS_ARG = {
@@ -798,8 +796,7 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     {
         "name": "files",
         "description": (
-            "List indexed files, optionally filtered by path pattern. Use it to find files "
-            "by path."
+            "List indexed files, optionally filtered by path pattern. Use it to find files by path."
         ),
         "inputSchema": _object_schema({"pattern": {"type": "string"}}),
     },
@@ -1289,9 +1286,7 @@ def serve_stdio(
     sink = stdout if stdout is not None else sys.stdout
     context = open_project(project, read_only=True)
     try:
-        server = Server(
-            Tools(context, refresh_on_call=refresh_on_call, all_tools=all_tools), sink
-        )
+        server = Server(Tools(context, refresh_on_call=refresh_on_call, all_tools=all_tools), sink)
         for line in source:
             line = line.strip()
             if not line:

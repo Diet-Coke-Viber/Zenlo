@@ -3,9 +3,9 @@ from zenlo.app.memory_services import memory_add, memory_link
 from zenlo.app.services import _identifier_words, brief_context, scan_project
 
 SOURCE = (
-    'def authenticate_user(password):\n'
+    "def authenticate_user(password):\n"
     '    """Check a credential against the store."""\n'
-    '    return bool(password)\n'
+    "    return bool(password)\n"
     "\n"
     "def remove_file(path):\n"
     "    return path\n"

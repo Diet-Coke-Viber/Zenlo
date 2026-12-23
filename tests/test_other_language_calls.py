@@ -89,18 +89,10 @@ def test_java_unknown_receiver_does_not_link():
 
 # --- Rust ---
 
-RUST_SOURCE = (
-    "fn run() {}\n"
-    "fn other(x: i32) { x.run(); }\n"
-    "fn bare() { run(); }\n"
-)
+RUST_SOURCE = "fn run() {}\nfn other(x: i32) { x.run(); }\nfn bare() { run(); }\n"
 
 RUST_SELF_SOURCE = (
-    "struct S;\n"
-    "impl S {\n"
-    "    fn run(&self) {}\n"
-    "    fn go(&self) { self.run(); }\n"
-    "}\n"
+    "struct S;\nimpl S {\n    fn run(&self) {}\n    fn go(&self) { self.run(); }\n}\n"
 )
 
 

@@ -78,17 +78,20 @@ def test_cli_only_is_repeatable(tmp_path):
 
 
 def test_cli_install_with_only(tmp_path, capsys):
-    assert main(
-        [
-            "integrate",
-            "install",
-            "--project",
-            str(tmp_path),
-            "--only",
-            "agents",
-            "--json",
-        ]
-    ) == 0
+    assert (
+        main(
+            [
+                "integrate",
+                "install",
+                "--project",
+                str(tmp_path),
+                "--only",
+                "agents",
+                "--json",
+            ]
+        )
+        == 0
+    )
     out = capsys.readouterr().out
     assert '"agents": "created"' in out
     assert '"opencode": "skipped"' in out
