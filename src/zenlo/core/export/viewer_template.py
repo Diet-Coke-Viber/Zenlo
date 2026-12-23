@@ -89,6 +89,7 @@ canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 .edge-key.defines { border-top-color: var(--e-defines); } .edge-key.symbol { border-top-color: var(--e-imports-symbol); }
 .edge-key.memory { border-top-color: #ffd479; border-top-style: dashed; }
 .edge-key.project { border-top-color: #8fb4dd; border-top-style: dashed; }
+.edge-key.weak { border-top-style: dashed; }
 .dot.memory { border-radius: 2px; transform: rotate(45deg); }
 .dot.hub { background: transparent; border: 1px dashed rgba(255,255,255,.7); }
 .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px; pointer-events: none; z-index: 2; }
@@ -183,6 +184,7 @@ footer #status { font-variant-numeric: tabular-nums; }
       <span><i class="dot memory" style="background:var(--verification)"></i>verification</span>
       <span><i class="edge-key memory"></i>memory link</span>
       <span><i class="edge-key project"></i>project link</span>
+      <span><i class="edge-key weak"></i>dashed: name-matched or unresolved call</span>
     </div>
   </aside>
 </main>
@@ -423,7 +425,9 @@ footer #status { font-variant-numeric: tabular-nums; }
     ctx.strokeStyle = color; ctx.lineWidth = ((highlighted ? 2.6 : (isImport(edge.kind) ? 1.7 : 1.35)) / view.scale);
     ctx.globalAlpha = highlighted ? Math.min(1, 0.95 * emphasis + 0.05) : (emphasis * (edge.kind === "contains" ? 0.9 : 0.75) * (isImport(edge.kind) ? 0.3 * smooth(view.scale, 0.15, 0.4) : 1));
     if (highlighted) { ctx.shadowColor = color; ctx.shadowBlur = 7 / view.scale; } else { ctx.shadowBlur = 0; }
-    ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    var weakLink = edge.metadata && (edge.metadata.link === "name-matched" || edge.metadata.link === "unresolved");
+    if (weakLink) { ctx.setLineDash([6 / view.scale, 5 / view.scale]); }
+    ctx.stroke(); ctx.setLineDash([]); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
     if (isImport(edge.kind) && (highlighted || view.scale > 0.5)) { drawArrow(a, b, color, (highlighted ? 8 : 5) / view.scale); }
   }
 

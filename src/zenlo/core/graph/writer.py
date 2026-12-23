@@ -893,6 +893,15 @@ class GraphWriter:
                     if target == source:
                         continue
                     inferred = rel.kind == "calls"
+                    link = (
+                        "unresolved"
+                        if resolution != "resolved"
+                        else "import-matched"
+                        if cross_file
+                        else "same-file"
+                        if rel.resolved_index is not None
+                        else "name-matched"
+                    )
                     edge_total += insert_edge(
                         source_node_id=source,
                         target_node_id=target,
@@ -901,6 +910,7 @@ class GraphWriter:
                         span=rel.span,
                         metadata={
                             "resolution": resolution,
+                            "link": link,
                             "syntactic": True,
                             "confidence_label": "INFERRED" if inferred else "EXTRACTED",
                             **({"resolved_via": "import"} if cross_file else {}),

@@ -34,6 +34,7 @@ from zenlo.core.graph.models import (
     ImportRecord,
     Neighborhood,
     NodeDetails,
+    link_from_metadata,
 )
 from zenlo.core.graph.writer import GraphWriter, WriteResult
 from zenlo.core.indexing.incremental import (
@@ -662,12 +663,32 @@ def _relation_side(context, kind: str, name: str, side: str, limit: int = 100):
     return context.reader.relations(kind, name=name, side=side, limit=limit)
 
 
+_LINK_RANK = {"same-file": 0, "import-matched": 1, "name-matched": 2, "unresolved": 3}
+
+
+def _rows_with_link(rows) -> tuple[dict[str, Any], ...]:
+    """Replace the numeric edge confidence with how the link was found."""
+    converted: list[dict[str, Any]] = []
+    for row in rows:
+        item = dict(row)
+        item.pop("confidence", None)
+        try:
+            metadata = json.loads(item.get("metadata_json") or "{}")
+        except (TypeError, ValueError):
+            metadata = {}
+        link = link_from_metadata(metadata)
+        if link is not None:
+            item["link"] = link
+        converted.append(item)
+    return tuple(converted)
+
+
 def query_callers(context, name: str, *, limit: int = 100):
-    return _relation_side(context, "calls", name, "target", limit)
+    return _rows_with_link(_relation_side(context, "calls", name, "target", limit))
 
 
 def query_callees(context, name: str, *, limit: int = 100):
-    return _relation_side(context, "calls", name, "source", limit)
+    return _rows_with_link(_relation_side(context, "calls", name, "source", limit))
 
 
 def query_subclasses(context, name: str, *, limit: int = 100):
@@ -930,8 +951,9 @@ def query_impact(
     """What could break if one node changes: transitive dependents + tests + memory.
 
     Walks incoming real edges (callers, importers, subclasses, symbol references)
-    outward from the node. Read-only; every row keeps the edge confidence and
-    the hop distance so the answer is honest about how direct each dependency is.
+    outward from the node. Read-only; every row keeps how its link was found
+    (``link``) and the hop distance so the answer is honest about how direct
+    each dependency is.
     """
     depth = max(1, min(4, int(depth)))
     limit = max(1, min(500, int(limit)))
@@ -970,16 +992,20 @@ def query_impact(
                         "hop": hop,
                         "via": edge.kind,
                         "line": edge.start_line,
-                        "confidence": edge.confidence,
+                        "_confidence": edge.confidence,
+                        "_link": link_from_metadata(edge.metadata),
                     }
                 )
                 nxt.append(source)
         frontier = nxt
         if truncated or not frontier:
             break
-    rows.sort(key=lambda row: (row["hop"], -row["confidence"], row["label"] or "", row["id"]))
+    rows.sort(key=lambda row: (row["hop"], -row["_confidence"], row["label"] or "", row["id"]))
+    for row in rows:
+        row.pop("_confidence", None)
+        row["link"] = row.pop("_link", None)
     # Function-level callers first-class: an editor needs "these functions call
-    # it (file:line, confidence)", not only a mixed file/function list.
+    # it (file:line, link)", not only a mixed file/function list.
     callers = [row for row in rows if row["via"] == "calls"]
     test_symbols = sorted({row["id"] for row in rows if _looks_like_test(row["file"])})
     tests = sorted({row["file"] for row in rows if _looks_like_test(row["file"])})
@@ -1987,7 +2013,9 @@ def what_changed(context: ProjectContext, *, limit: int = 40) -> dict[str, Any]:
                 affected.append({**row, "changed_symbol": symbol})
                 if _looks_like_test(row["file"]):
                     tests.add(row["file"])
-    affected.sort(key=lambda row: (-row["confidence"], row["hop"], row["id"]))
+    affected.sort(
+        key=lambda row: (_LINK_RANK.get(row.get("link") or "", 4), row["hop"], row["id"])
+    )
     truncated = len(changed_files) > limit or len(affected) > limit * 3
     return {
         "index_complete": complete,

@@ -60,6 +60,7 @@ from zenlo.app.services import (
     verify_edit,
     what_changed,
 )
+from zenlo.core.graph.models import link_from_metadata
 from zenlo.foundation.errors import ZenloError
 
 SERVER_NAME = "zenlo"
@@ -237,12 +238,16 @@ def _node_brief(node: Any) -> dict[str, Any]:
 
 
 def _edge_brief(edge: Any) -> dict[str, Any]:
-    return {
+    brief = {
         "source": getattr(edge, "source_public_id", None),
         "target": getattr(edge, "target_public_id", None),
         "kind": getattr(edge, "kind", None),
         "line": getattr(edge, "start_line", None),
     }
+    link = link_from_metadata(getattr(edge, "metadata", None))
+    if link is not None:
+        brief["link"] = link
+    return brief
 
 
 # ---------------------------------------------------------------------------
@@ -426,7 +431,7 @@ class Tools:
 
     @staticmethod
     def _compact_relations(rows, side: str) -> list[dict[str, Any]]:
-        """One-line call rows: the other end, its file, line and confidence."""
+        """One-line call rows: the other end, its file, line and link."""
         compact: list[dict[str, Any]] = []
         for row in rows:
             source = str(row.get("source") or "")
@@ -438,7 +443,7 @@ class Tools:
                     "id": other,
                     "file": path,
                     "line": row.get("start_line"),
-                    "confidence": row.get("confidence"),
+                    "link": row.get("link"),
                 }
             )
         return compact

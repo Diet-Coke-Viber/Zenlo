@@ -48,6 +48,30 @@ class NodeRecord:
         }
 
 
+def link_from_metadata(metadata: Any) -> str | None:
+    """How a link was found, from edge metadata written by the graph writer.
+
+    New edges carry an explicit ``link``. Legacy metadata without one is
+    derived conservatively: unresolved unless ``resolution`` says resolved,
+    import-matched only when ``resolved_via`` says import, otherwise
+    name-matched (the weakest resolved claim, never same-file retrospectively).
+    Returns None when the metadata says nothing about resolution at all
+    (e.g. containment edges).
+    """
+    if not isinstance(metadata, dict):
+        return None
+    link = metadata.get("link")
+    if isinstance(link, str) and link:
+        return link
+    if "resolution" not in metadata:
+        return None
+    if metadata.get("resolution") != "resolved":
+        return "unresolved"
+    if metadata.get("resolved_via") == "import":
+        return "import-matched"
+    return "name-matched"
+
+
 @dataclass(frozen=True, slots=True)
 class EdgeRecord:
     id: int
@@ -65,6 +89,10 @@ class EdgeRecord:
     confidence: float = 1.0
     extractor: str = ""
     extractor_version: str = ""
+
+    @property
+    def link(self) -> str | None:
+        return link_from_metadata(self.metadata)
 
     def as_dict(self) -> dict[str, Any]:
         return {
