@@ -482,25 +482,34 @@ class PythonExtractor:
                 name, key, via_attribute = call_target(node)
                 if name:
                     import_index = import_by_key.get(key) if key else None
-                    candidates = by_name.get(name, [])
-                    target = by_qualified.get(name)
-                    if target is None and len(candidates) == 1:
-                        target = candidates[0]
-                    resolved = target if target is not None and target != caller_index else None
-                    if import_index is not None:
-                        # An imported name shadows any same-named local method:
-                        # ``f()`` / ``mod.f()`` cannot call ``Class.f``.
-                        resolved = None
-                    if resolved is None and via_attribute and key:
-                        # ``x.run()`` where x is known to be a Cls: the method
-                        # wins over a same-named function elsewhere.
-                        hinted = local_types.get(key) if local_types else None
-                        if hinted:
-                            method = class_methods.get((hinted, name))
-                            if method is not None and method != caller_index:
-                                resolved = method
-                    if resolved is None and name not in alias_modules and import_index is None:
-                        # builtins / unknown helpers: no reliable target, do not invent one
+                    resolved = None
+                    if import_index is None:
+                        if via_attribute:
+                            owner = None
+                            if key in ("self", "cls"):
+                                owner_index = entity_class.get(caller_index)
+                                owner = entities[owner_index].name if owner_index is not None else None
+                            elif key:
+                                # a variable with a known type, or ClassName.method()
+                                owner = (local_types or {}).get(key, key)
+                            if owner:
+                                resolved = class_methods.get((owner, name))
+                        else:
+                            resolved = by_qualified.get(name)
+                            if resolved is None:
+                                # a bare call can never mean a method of a class
+                                candidates = [
+                                    i
+                                    for i in by_name.get(name, [])
+                                    if entities[i].parent_index is None
+                                    or entities[entities[i].parent_index].kind != "class"
+                                ]
+                                if len(candidates) == 1:
+                                    resolved = candidates[0]
+                        if resolved == caller_index:
+                            resolved = None
+                    if resolved is None and import_index is None and (via_attribute or name not in alias_modules):
+                        # unknown receiver or unknown name: do not invent a target
                         for child in node.named_children:
                             walk_calls(child, caller_index, local_types)
                         return
