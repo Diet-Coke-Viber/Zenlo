@@ -934,15 +934,19 @@ def _is_managed_assistant_file(path: str | None) -> bool:
     )
 
 
+_TEST_DIRS = frozenset({"tests", "test", "__tests__"})
+_TEST_NAME = re.compile(
+    r"^test_.+\.py$|_test\.(py|go)$|\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs)$|(Test|Tests|IT)\.java$"
+)
+
+
 def _looks_like_test(path: str | None) -> bool:
     if not path:
         return False
-    parts = path.replace("\\", "/").lower().split("/")
-    return (
-        any(part in ("tests", "test") for part in parts[:-1])
-        or parts[-1].startswith("test_")
-        or parts[-1].endswith("_test.py")
-    )
+    parts = path.replace("\\", "/").split("/")
+    if any(part.lower() in _TEST_DIRS for part in parts[:-1]):
+        return True
+    return _TEST_NAME.search(parts[-1]) is not None
 
 
 def query_impact(
