@@ -95,13 +95,14 @@ The result is `desktop\release\Zenlo\Zenlo.exe` (and an installer).
 | Check an edit afterwards | `verify_edit` over MCP, or `zenlo doctor` |
 | Find a way from A to B | `zenlo query path A B` |
 | Understand a new project | `zenlo onboard` |
-| Remember a decision or task | `zenlo memory add ...` (you approve; AI can only propose) |
+| Remember a decision or task | `zenlo memory add ...` (you confirm; AI can record and correct findings) |
 | Keep the map fresh | `zenlo watch .` or `zenlo hook install` |
 | Connect an AI assistant | `zenlo mcp --print-config` |
 
 ZENLO only **guides**: every answer points at real files, lines and connections.
-It never changes your code, and an AI can only add memory as *unapproved drafts*
-until you approve them.
+It never changes your code. An AI can record findings (labelled *AI finding*),
+correct its own unconfirmed ones and dispute others; only you can confirm,
+reject or delete memory.
 
 **Secrets:** text stored in project memory and source snippets ZENLO returns are passed through
 best-effort redaction (common key/token patterns and `password is ...` style leaks are masked).

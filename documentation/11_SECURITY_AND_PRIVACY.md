@@ -428,7 +428,8 @@ If a security issue is suspected:
 
 ### Phase 5
 
-- [ ] MCP read-only default (one draft-only proposal tool; no trusted writes, D-049).
+- [ ] MCP read-only default (three finding tools: propose, update, dispute; no approve, reject
+      or delete; no trusted writes, D-049).
 - [ ] Path confinement and permission tests.
 - [ ] Response size limits.
 - [ ] OpenCode config generation is reversible and does not overwrite unrelated settings.

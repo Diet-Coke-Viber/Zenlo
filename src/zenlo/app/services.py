@@ -1468,7 +1468,7 @@ def trace_entry(
 def _memory_brief(item: dict[str, Any]) -> dict[str, Any]:
     return {
         key: item.get(key)
-        for key in ("public_id", "kind", "title", "status", "approval", "priority")
+        for key in ("public_id", "kind", "title", "status", "approval", "label", "priority")
     }
 
 
@@ -1509,7 +1509,7 @@ def _fit_budget(
 
 
 def session_handoff(context: ProjectContext, *, max_tokens: int = 1500) -> dict[str, Any]:
-    """What the next session needs: map state, open work, drafts, tests, next steps."""
+    """What the next session needs: map state, open work, unconfirmed items, tests, next steps."""
     state = _index_state(context)
     _previous, change_set, _complete = _change_set(context)
     changed_files = sorted(
@@ -1532,7 +1532,10 @@ def session_handoff(context: ProjectContext, *, max_tokens: int = 1500) -> dict[
                     tests.add(str(row["path"]))
     next_steps: list[str] = []
     if drafts:
-        next_steps.append(f"Review {len(drafts)} unapproved draft(s): zenlo memory review")
+        next_steps.append(
+            f"Review {len(drafts)} unconfirmed item(s) (AI findings are usable now): "
+            "zenlo memory review"
+        )
     if changed_files:
         next_steps.append(f"Rescan {len(changed_files)} changed file(s): zenlo scan .")
     if tests:

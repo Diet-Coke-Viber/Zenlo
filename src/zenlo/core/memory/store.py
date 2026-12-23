@@ -72,6 +72,15 @@ def _row_item(row: sqlite3.Row) -> dict[str, Any]:
         "parent_public_id": str(row["parent_public_id"]) if row["parent_public_id"] else None,
         "origin": str(row["origin"]),
         "approval": str(row["approval"]),
+        "label": (
+            "confirmed by user"
+            if row["approval"] == "approved"
+            else "rejected"
+            if row["approval"] == "rejected"
+            else "AI finding"
+            if row["origin"] == "INFERRED"
+            else "unconfirmed"
+        ),
         "result": str(row["result"]) if row["result"] else None,
         "source": str(row["source"]) if row["source"] else None,
         "evidence": _metadata(row["evidence_json"]),

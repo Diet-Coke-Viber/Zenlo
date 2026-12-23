@@ -203,7 +203,7 @@ CONTROLS: tuple[Control, ...] = (
         "Check",
         "Session handoff",
         "{engine} handoff --project {project}",
-        "Map state, open work, drafts and next steps for the next session.",
+        "Map state, open work, unconfirmed items and next steps for the next session.",
     ),
     Control(
         "branch-plan",
@@ -217,7 +217,7 @@ CONTROLS: tuple[Control, ...] = (
         "Review memory",
         "List unapproved drafts",
         "{engine} memory list --project {project} --approval unapproved",
-        "See what scans or an AI proposed before trusting it.",
+        "See what scans or an AI recorded (labelled 'AI finding') before trusting it.",
     ),
     Control(
         "review-drafts-queue",
@@ -229,7 +229,7 @@ CONTROLS: tuple[Control, ...] = (
     Control(
         "approve-draft",
         "Review memory",
-        "Approve a draft",
+        "Confirm an item",
         "{engine} memory approve <id> --project {project}",
         "Mark one reviewed item as approved (human decision only).",
         confirm=True,
@@ -237,7 +237,7 @@ CONTROLS: tuple[Control, ...] = (
     Control(
         "reject-draft",
         "Review memory",
-        "Reject a draft",
+        "Reject an item",
         "{engine} memory reject <id> --project {project}",
         "Mark a draft rejected (kept in history, never deleted).",
         confirm=True,
@@ -509,15 +509,16 @@ Node ids look like `file:src/app.py` or `sym:src/app.py#Class.method`.
 Every result carries provenance (origin, verification, confidence) - treat
 `inferred`/`unverified` items as hypotheses, not facts.
 
-Manual actions (rescan, watch, git hooks, doctor, memory-draft review,
+Manual actions (rescan, watch, git hooks, doctor, memory review,
 AI-tool setup): `{command} controls` - or type `/zencontrols` in a client
 that supports slash commands. The AI may run a listed command when asked.
 
 ## Rules
 
-- This is a **reference only**: never modify `.zenlo/`, never run `scan`,
-  `init` or any `memory add/update/archive` command here, and never edit
-  project files on ZENLO's behalf.
+- This is a **reference only**: never modify `.zenlo/` by hand and never run
+  `scan`, `init` or any `memory add/update/archive` command here. Memory
+  findings go through the MCP tools (`propose_memory`, `update_memory`,
+  `dispute_memory`); never edit project files on ZENLO's behalf.
 - Packaging: before a final build, repackage or archive, exclude ZENLO data
   (`.zenlo/`, its database, graph exports) from the artifact unless the user
   explicitly asks to include it. ZENLO is a working aid, not a product file.
@@ -566,7 +567,7 @@ Full instructions: `{SKILL_RELATIVE.as_posix()}`.
 
 ### Control center
 `{command} controls` (or `/zencontrols`) lists every manual action - rescan,
-watch, git hooks, health check, memory-draft review, AI-tool setup. It only
+watch, git hooks, health check, memory review, AI-tool setup. It only
 points at commands; run one only when the user asks.
 {BLOCK_END}"""
 

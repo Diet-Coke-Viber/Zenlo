@@ -1,12 +1,13 @@
 """MCP referral server for ZENLO project memory.
 
 The server exposes a small, fixed set of parameterized read queries over the
-opened project. Its only write tool is ``propose_memory``, which can create a
-draft memory item (``origin=INFERRED``, approval ``unapproved`` until a human
-approves it) - an AI client cannot add, update or delete approved memory, run a
-scan, execute commands, edit files, or touch the ZENLO installation. Queries run
-on a read-only SQLite connection (``mode=ro``); the draft tool opens a separate
-writable context only for that one call.
+opened project. Its write tools are ``propose_memory`` (records an AI finding:
+``origin=INFERRED``, labelled "AI finding", usable at once), ``update_memory``
+(corrects an unconfirmed finding) and ``dispute_memory`` (records why an item
+should not be trusted) - an AI client cannot approve, reject or delete memory,
+run a scan, execute commands, edit files, or touch the ZENLO installation.
+Queries run on a read-only SQLite connection (``mode=ro``); a write tool opens a
+separate writable context only for that one call.
 
 Transport: MCP stdio (newline-delimited JSON-RPC 2.0). Only JSON-RPC messages
 are written to stdout; diagnostics go to stderr.
@@ -295,6 +296,8 @@ class Tools:
             "code_for_memory": self.code_for_memory,
             "memory_for_code": self.memory_for_code,
             "propose_memory": self.propose_memory,
+            "update_memory": self.update_memory,
+            "dispute_memory": self.dispute_memory,
             "controls": self.controls,
             "architecture_overview": self.arch_overview,
             "architecture_checks": self.arch_checks,
@@ -582,7 +585,7 @@ class Tools:
         return payload
 
     def propose_memory(self, arguments: dict[str, Any]) -> Any:
-        """The only write tool: a DRAFT (INFERRED, unapproved) memory item.
+        """Record an AI finding: an INFERRED memory item, usable at once.
 
         Opened on a separate writable context for this call only; the rest of
         the session keeps the read-only connection.
@@ -605,6 +608,7 @@ class Tools:
                 origin="INFERRED",
                 source="ai-proposed",
                 evidence={"proposed_by": "mcp"},
+                actor="ai",
             )
             if code_id:
                 memory_link(writable, item["public_id"], str(code_id), "memory_references_code")
@@ -613,9 +617,44 @@ class Tools:
             "kind": item["kind"],
             "status": item["status"],
             "approval": item["approval"],
+            "label": item["label"],
             "origin": item["origin"],
             "linked_code": code_id,
         }
+
+    def update_memory(self, arguments: dict[str, Any]) -> Any:
+        """Correct an unconfirmed AI finding (a user-confirmed item is refused)."""
+        from zenlo.app.context import open_project
+        from zenlo.app.memory_services import _read, memory_update
+
+        item_id = _text(arguments, "id")
+        reason = _text(arguments, "reason")
+        fields = {
+            key: str(arguments[key])
+            for key in ("title", "description", "status")
+            if arguments.get(key) is not None
+        }
+        if not fields:
+            raise ValueError("nothing to change")
+        with open_project(self.context.root) as writable:
+            if _read(writable).require(item_id)["approval"] == "approved":
+                raise ValueError("confirmed by the user: use dispute_memory instead")
+            return memory_update(writable, item_id, reason=reason, actor="ai", **fields)
+
+    def dispute_memory(self, arguments: dict[str, Any]) -> Any:
+        """Record why a finding (even a confirmed one) should not be trusted."""
+        from zenlo.app.context import open_project
+        from zenlo.app.memory_services import _read, memory_update
+
+        item_id = _text(arguments, "id")
+        reason = _text(arguments, "reason")
+        with open_project(self.context.root) as writable:
+            item = _read(writable).require(item_id)
+            evidence = dict(item.get("evidence") or {})
+            evidence["disputes"] = [*evidence.get("disputes", []), {"by": "ai", "reason": reason}]
+            return memory_update(
+                writable, item_id, evidence=evidence, reason=reason, actor="ai"
+            )
 
 
 _MAX_TOKENS_ARG = {
@@ -804,7 +843,7 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "tasks",
-        "description": "Project tasks, optionally by status or approval (e.g. unapproved drafts).",
+        "description": "Project tasks, optionally by status or approval (e.g. unconfirmed items).",
         "inputSchema": _object_schema(
             {"status": {"type": "string"}, "approval": {"type": "string"}}
         ),
@@ -894,7 +933,7 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "name": "handoff",
         "description": (
             "What the next session needs: map freshness, open/blocked tasks, active "
-            "requirements, recent decisions, unapproved drafts, changed files, tests and "
+            "requirements, recent decisions, unconfirmed items, changed files, tests and "
             "next steps, fitted to max_tokens."
         ),
         "inputSchema": _object_schema(),
@@ -911,13 +950,16 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
         "name": "controls",
         "description": (
             "Control center: every manual ZENLO action (rescan, watch, git hooks, "
-            "doctor, memory-draft review, AI-tool setup) with the command to run."
+            "doctor, memory review, AI-tool setup) with the command to run."
         ),
         "inputSchema": _object_schema({"verbose": {"type": "boolean"}}),
     },
     {
         "name": "propose_memory",
-        "description": "Create a DRAFT memory item (INFERRED, unapproved until a human approves it).",
+        "description": (
+            "Record an AI finding: an INFERRED memory item labelled 'AI finding', usable at "
+            "once (only the user can confirm, reject or delete memory)."
+        ),
         "inputSchema": _object_schema(
             {
                 "kind": {
@@ -931,7 +973,41 @@ TOOL_SPECS: tuple[dict[str, Any], ...] = (
             ("kind", "title"),
         ),
     },
+    {
+        "name": "update_memory",
+        "description": (
+            "Correct an unconfirmed AI finding (title, description or status) with a reason. "
+            "A user-confirmed item is refused: use dispute_memory for those."
+        ),
+        "inputSchema": _object_schema(
+            {
+                "id": _ID,
+                "reason": {"type": "string", "minLength": 1},
+                "title": {"type": "string", "minLength": 1},
+                "description": {"type": "string"},
+                "status": {"type": "string"},
+            },
+            ("id", "reason"),
+        ),
+    },
+    {
+        "name": "dispute_memory",
+        "description": (
+            "Record why a memory item (even one confirmed by the user) should not be "
+            "trusted, with a reason; the dispute is kept in its evidence."
+        ),
+        "inputSchema": _object_schema(
+            {"id": _ID, "reason": {"type": "string", "minLength": 1}},
+            ("id", "reason"),
+        ),
+    },
 )
+
+
+# Tools that write into project memory: no auto-refresh before them, and their
+# annotations are non-read-only. User-only decisions (approve/reject/delete)
+# stay in the CLI.
+WRITE_TOOLS = ("propose_memory", "update_memory", "dispute_memory")
 
 
 _READ_ONLY_ANNOTATIONS = {
@@ -951,7 +1027,7 @@ TOOL_SPECS = tuple(
     {
         **spec,
         "annotations": (
-            _DRAFT_WRITE_ANNOTATIONS if spec["name"] == "propose_memory" else _READ_ONLY_ANNOTATIONS
+            _DRAFT_WRITE_ANNOTATIONS if spec["name"] in WRITE_TOOLS else _READ_ONLY_ANNOTATIONS
         ),
     }
     for spec in TOOL_SPECS
@@ -1003,7 +1079,7 @@ class Server:
             )
         try:
             refresh_error = None
-            if str(name) != "propose_memory":
+            if str(name) not in WRITE_TOOLS:
                 refresh_error = self.tools.refresh_if_stale()
             value = handler(tool_args)
             bounded = _bounded_result(value, tool_args)
@@ -1052,9 +1128,11 @@ class Server:
                     "serverInfo": {"name": SERVER_NAME, "version": __version__},
                     "instructions": (
                         "Referral to a ZENLO project memory map. It can query the graph "
-                        "and memory, and propose_memory can only create draft items "
-                        "(INFERRED, unapproved) that a human must approve. It cannot "
-                        "modify the project otherwise. Naming: node tools take 'id' "
+                        "and memory. propose_memory records AI findings (INFERRED, "
+                        "labelled 'AI finding') that are usable at once; update_memory "
+                        "corrects an unconfirmed finding and dispute_memory records why one "
+                        "should not be trusted. Only the user can confirm, reject or delete "
+                        "memory, and the server cannot otherwise modify the project. Naming: node tools take 'id' "
                         "(exact id or plain unique symbol/file name; 'name' is an "
                         "alias). When the map is older than the files, every result "
                         "carries _meta zenlo/stale=true."
