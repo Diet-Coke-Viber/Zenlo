@@ -106,7 +106,52 @@ class MemoryStore:
         ).fetchone()
         if row is None or (not include_archived and bool(row["archived"])):
             return None
-        return _row_item(row)
+        return self._mark_outdated(_row_item(row))
+
+    # ------------------------------------------------- stale-note bookkeeping
+    def _code_hashes(self, item_id: str) -> dict[str, str]:
+        """Content hashes of every project file this item is linked to."""
+        rows = self.connection.execute(
+            "SELECT f.path AS path, f.content_hash AS hash FROM memory_relations r "
+            "JOIN graph_nodes n ON n.public_id = CASE "
+            "WHEN r.source_public_id = ? THEN r.target_public_id ELSE r.source_public_id END "
+            "JOIN files f ON f.id = n.file_id "
+            "WHERE r.source_public_id = ? OR r.target_public_id = ?",
+            (item_id, item_id, item_id),
+        ).fetchall()
+        return {str(row["path"]): str(row["hash"]) for row in rows}
+
+    def _store_code_hashes(self, item_id: str) -> None:
+        """Remember the code hashes at link/update time (derived, no audit)."""
+        row = self.connection.execute(
+            "SELECT evidence_json FROM memory_items WHERE public_id = ?", (item_id,)
+        ).fetchone()
+        if row is None:
+            return
+        evidence = _metadata(row["evidence_json"])
+        hashes = self._code_hashes(item_id)
+        if hashes:
+            evidence["code_hashes"] = hashes
+        else:
+            evidence.pop("code_hashes", None)
+        if evidence != _metadata(row["evidence_json"]):
+            self.connection.execute(
+                "UPDATE memory_items SET evidence_json = ? WHERE public_id = ?",
+                (_json(evidence), item_id),
+            )
+
+    def _mark_outdated(self, item: dict[str, Any]) -> dict[str, Any]:
+        """Flag (never rewrite) a note whose linked code changed or disappeared."""
+        hashes = (item.get("evidence") or {}).get("code_hashes")
+        if not isinstance(hashes, dict) or not hashes:
+            return item
+        for path, stored in hashes.items():
+            row = self.connection.execute(
+                "SELECT content_hash FROM files WHERE path = ?", (str(path),)
+            ).fetchone()
+            if row is None or str(row["content_hash"]) != str(stored):
+                return {**item, "outdated": True}
+        return item
 
     def require(self, item_id: str) -> dict[str, Any]:
         item = self.get(item_id)
@@ -143,7 +188,7 @@ class MemoryStore:
             "SELECT * FROM memory_items" + where + " ORDER BY public_id LIMIT ?",
             (*params, max(1, min(int(limit), 1000))),
         ).fetchall()
-        return tuple(_row_item(row) for row in rows)
+        return tuple(self._mark_outdated(_row_item(row)) for row in rows)
 
     def history(self, item_id: str, *, limit: int = 200) -> tuple[dict[str, Any], ...]:
         public_id = normalize_id(item_id)
@@ -495,6 +540,8 @@ class MemoryStore:
             ),
         )
         inserted = cursor.rowcount == 1
+        if inserted:
+            self._store_code_hashes(source_id)
         if inserted and audit:
             self._audit(
                 source_id,
@@ -538,6 +585,7 @@ class MemoryStore:
         )
         removed = cursor.rowcount > 0
         if removed:
+            self._store_code_hashes(source_id)
             self._audit(
                 source_id,
                 "unlinked",
@@ -693,6 +741,7 @@ class MemoryStore:
                 actor=actor,
                 origin=origin,
             )
+        self._store_code_hashes(public_id)
         return self.require(public_id)
 
     def approve(
