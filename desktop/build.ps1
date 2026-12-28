@@ -39,6 +39,13 @@ Write-Host "==> [2/4] Frontend + Tauri shell + NSIS bundle"
 if (-not (Test-Path (Join-Path $desktop "node_modules"))) {
     npm --prefix $desktop install
 }
+# Remove stale installers first: the staging step below must only ever see
+# the installer this build just produced (a leftover older version used to win).
+$bundleDir = Join-Path $desktop "src-tauri\target\release\bundle\nsis"
+if (Test-Path $bundleDir) {
+    Get-ChildItem (Join-Path $bundleDir "*.exe") -ErrorAction SilentlyContinue |
+        Remove-Item -Force
+}
 # Privacy: Rust embeds the build machine's absolute source paths in the binary
 # (panic locations, macro expansions). Remap the user profile to a neutral
 # prefix so the shipped Zenlo.exe mentions no local directory. Generic (uses
@@ -62,6 +69,7 @@ Copy-Item -Force (Join-Path $desktop "src-tauri\target\release\zenlo-desktop.exe
 Copy-Item -Force (Join-Path $engineOut "zenlo-engine.exe") `
     (Join-Path $stage "zenlo-engine.exe")
 $installer = Get-ChildItem (Join-Path $desktop "src-tauri\target\release\bundle\nsis\*.exe") -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending |
     Select-Object -First 1
 if ($installer) {
     Copy-Item -Force $installer.FullName (Join-Path $stage "Zenlo-Setup.exe")

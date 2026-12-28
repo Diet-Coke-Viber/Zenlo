@@ -31,24 +31,35 @@ which roads lead to a file, and what will be affected if you dig up one road.
 
 ---
 
-## Two ways to start
+## Three ways to start
 
-### Way 1 - Easiest: use the ready-made app (nothing to install)
+### Way 1 - Install the app (recommended)
 
 1. Open the **Releases** page of this repository (on the right side of the GitHub page).
-2. Download **`Zenlo.zip`**.
-3. **Extract** the zip anywhere, for example `C:\Apps\Zenlo`.
-4. Double-click **`Zenlo.exe`**.
-   Keep `zenlo-engine.exe` in the same folder - it is the engine the app talks to.
-5. Click **Add project**, pick the folder with your code, and wait a moment while it scans.
-6. Click the project to see its map. Use **Links** to show connections and **Fit** to see everything.
+2. Download **`Zenlo.zip`** and extract it anywhere (for example, your Downloads folder).
+3. Inside the extracted folder, run **`Zenlo-Setup.exe`**.
+4. Choose where to install - for example, `E:\Apps\Zenlo` or `D:\Apps\Zenlo`. No
+   administrator password is needed, and the install folder is your choice.
+5. Open ZENLO from the Start menu or the desktop shortcut. The extracted download
+   folder is no longer needed and can be deleted; the installed app (engine included)
+   runs on its own from the folder you chose.
+6. Click **Add project**, pick the folder with your code, and wait a moment while it scans.
+7. Click the project to see its map. Use **Links** to show connections and **Fit** to see everything.
 
-That's it - you are using ZENLO.
+To remove ZENLO later, use **Settings → Apps → ZENLO → Uninstall**. Your projects'
+`.zenlo` folders stay where they are.
 
 > If Windows says *"Windows protected your PC"*, click **More info → Run anyway**.
 > That happens because the app is not code-signed yet; it is not a virus warning.
 
-### Way 2 - From the source code (for developers)
+### Way 2 - Portable app (no install)
+
+Download `Zenlo.zip`, extract it anywhere (for example `C:\Apps\Zenlo`), and double-click
+**`Zenlo.exe`**. Keep `zenlo-engine.exe` in the same folder - it is the engine the app
+talks to. Nothing is installed and nothing is written outside your projects and your
+Windows profile folder.
+
+### Way 3 - From the source code (for developers)
 
 You need **Python 3.12 or newer**.
 
@@ -81,7 +92,9 @@ toolchain, then:
 powershell -ExecutionPolicy Bypass -File .\desktop\build.ps1
 ```
 
-The result is `desktop\release\Zenlo\Zenlo.exe` (and an installer).
+The result is `desktop\release\Zenlo\Zenlo.exe`, the portable `zenlo-engine.exe`, and
+`Zenlo-Setup.exe` (the installer). The portable exes can also be dropped straight into
+the release zip next to the installer.
 
 ---
 

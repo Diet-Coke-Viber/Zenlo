@@ -37,9 +37,15 @@
     "resources": {
       "../build/engine/zenlo-engine.exe": "zenlo-engine.exe"
     },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "startMenuFolder": "Zenlo"
+      }
+    },
     "category": "DeveloperTool",
     "shortDescription": "ZENLO — a calm, local-first memory for your software project.",
-    "longDescription": "ZENLO — a calm, local-first memory for your software project. Scan any folder to build its map and memory, offline, from one place. Portable exe: no installer, nothing to set up.",
+    "longDescription": "ZENLO — a calm, local-first memory for your software project. Scan any folder to build its map and memory, offline, from one place. Installs per-user (no administrator needed): choose any folder, e.g. on drive D: or E:. Your projects and the app's data stay where Windows keeps them - never tied to the download folder.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
