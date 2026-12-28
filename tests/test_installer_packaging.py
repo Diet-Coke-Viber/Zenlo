@@ -15,6 +15,9 @@ def test_installer_is_per_user_with_nsis():
     assert bundle["targets"] == ["nsis"]
     # Per-user: no admin, and the install folder page stays free to choose.
     assert bundle["windows"]["nsis"]["installMode"] == "currentUser"
+    # The setup executable itself carries the Zenlo icon, not the generic one.
+    assert bundle["windows"]["nsis"]["installerIcon"] == "icons/icon.ico"
+    assert bundle["windows"]["nsis"]["uninstallerIcon"] == "icons/icon.ico"
 
 
 def test_engine_is_bundled_as_resource():
